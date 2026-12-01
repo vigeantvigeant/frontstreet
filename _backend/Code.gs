@@ -28,15 +28,15 @@ const BLACKOUT = [12, 13, 14, 15, 27]; // January 2027 (weekends are blocked too
 const HOLD_TITLE = 'Hampton Commitment';
 
 const SLOTS = {
-  'dec14-am': { date: '2026-12-14', shift: 'am', what: 'Breakfast at Ace Hotel',        venue: 'Ace Hotel Toronto' },
-  'dec14-pm': { date: '2026-12-14', shift: 'pm', what: 'Cocktails at Sammarco',         venue: 'Sammarco, Toronto' },
-  'dec15-am': { date: '2026-12-15', shift: 'am', what: 'Breakfast at Ace Hotel',        venue: 'Ace Hotel Toronto' },
-  'dec15-pm': { date: '2026-12-15', shift: 'pm', what: 'Cocktails at Royal York',       venue: 'Fairmont Royal York, Toronto' },
-  'dec17-pm': { date: '2026-12-17', shift: 'pm', what: 'Cocktails at Sammarco',         venue: 'Sammarco, Toronto' },
-  'dec29-am': { date: '2026-12-29', shift: 'am', what: 'Breakfast at Royal York',       venue: 'Fairmont Royal York, Toronto' },
-  'dec29-pm': { date: '2026-12-29', shift: 'pm', what: 'Cocktails at Canoe',            venue: 'Canoe, Toronto' },
-  'dec30-am': { date: '2026-12-30', shift: 'am', what: 'Breakfast at Royal York',       venue: 'Fairmont Royal York, Toronto' },
-  'dec30-pm': { date: '2026-12-30', shift: 'pm', what: 'Cocktails at Richmond Station', venue: 'Richmond Station, Toronto' },
+  'dec14-am': { date: '2026-12-14', shift: 'am', what: 'Breakfast at Ace Hotel',        venue: 'Ace Hotel Toronto, 51 Camden St, Toronto, ON M5V 1V2' },
+  'dec14-pm': { date: '2026-12-14', shift: 'pm', what: 'Cocktails at Sammarco',         venue: 'Sammarco, 4 Front St E, Toronto, ON' },
+  'dec15-am': { date: '2026-12-15', shift: 'am', what: 'Breakfast at Ace Hotel',        venue: 'Ace Hotel Toronto, 51 Camden St, Toronto, ON M5V 1V2' },
+  'dec15-pm': { date: '2026-12-15', shift: 'pm', what: 'Cocktails at Royal York',       venue: 'Fairmont Royal York, 100 Front St W, Toronto, ON M5J 1E3' },
+  'dec17-pm': { date: '2026-12-17', shift: 'pm', what: 'Cocktails at Sammarco',         venue: 'Sammarco, 4 Front St E, Toronto, ON' },
+  'dec29-am': { date: '2026-12-29', shift: 'am', what: 'Breakfast at Royal York',       venue: 'Fairmont Royal York, 100 Front St W, Toronto, ON M5J 1E3' },
+  'dec29-pm': { date: '2026-12-29', shift: 'pm', what: 'Cocktails at Canoe',            venue: 'Canoe, TD Bank Tower (54th floor), 66 Wellington St W, Toronto, ON M5K 1H6' },
+  'dec30-am': { date: '2026-12-30', shift: 'am', what: 'Breakfast at Royal York',       venue: 'Fairmont Royal York, 100 Front St W, Toronto, ON M5J 1E3' },
+  'dec30-pm': { date: '2026-12-30', shift: 'pm', what: 'Cocktails at Richmond Station', venue: 'Richmond Station, 1 Richmond St W, Toronto, ON M5H 3W4' },
 };
 const HOURS = { am: ['08:00', '09:30'], pm: ['17:30', '19:00'] };
 

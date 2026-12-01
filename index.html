@@ -36,6 +36,7 @@
   }
   ::selection { background: var(--tan); color: var(--teal); }
   a { color: var(--tan); }
+  button { touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
   .wrap { max-width: 980px; margin: 0 auto; padding: 0 24px; }
 
   header { border-bottom: 1px solid var(--hair); }
@@ -86,7 +87,7 @@
     padding: 14px 26px; font: inherit; font-weight: 600; cursor: pointer; white-space: nowrap;
     transition: background .15s ease;
   }
-  .btn:hover { background: var(--cream); }
+  @media (hover: hover) { .btn:hover { background: var(--cream); } }
   .btn:disabled { opacity: 0.55; cursor: default; }
   .btn.big { font-size: 17px; padding: 17px 36px; }
   .msg { margin-top: 14px; font-size: 14.5px; min-height: 22px; }
@@ -107,7 +108,7 @@
     font: inherit; font-size: 17px; cursor: pointer;
     transition: background .12s ease, border-color .12s ease;
   }
-  .day:hover { border-color: var(--tan); }
+  @media (hover: hover) { .day:hover { border-color: var(--tan); } }
   .day small { font-size: 10px; color: var(--grey); letter-spacing: 0.04em; height: 12px; line-height: 12px; }
   .day[aria-pressed=true] { background: var(--tan); color: var(--teal); border-color: var(--tan); font-weight: 600; }
   .day[aria-pressed=true] small { color: rgba(3,37,40,0.7); }
@@ -129,7 +130,7 @@
     background: var(--teal-lift); color: var(--cream); border: 1px solid var(--hair); border-radius: 4px;
     padding: 11px 16px; font: inherit; font-size: 15px; cursor: pointer; transition: border-color .12s ease, background .12s ease;
   }
-  .choice:hover { border-color: var(--tan); }
+  @media (hover: hover) { .choice:hover { border-color: var(--tan); } }
   .choice[aria-pressed=true] { background: var(--tan); color: var(--teal); border-color: var(--tan); font-weight: 600; }
 
   /* Ranked list */
@@ -142,21 +143,22 @@
   #rank li {
     display: flex; align-items: center; gap: 12px; padding: 9px 8px 9px 12px;
     background: var(--teal-lift); border: 1px solid var(--hair-soft); border-radius: 4px;
-    cursor: grab; user-select: none; -webkit-user-select: none;
+    cursor: grab; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none;
   }
   #rank li:active { cursor: grabbing; }
   #rank li.dragging { opacity: 0.35; }
   #rank li.before { box-shadow: 0 -3px 0 -1px var(--tan); }
   #rank li.after { box-shadow: 0 3px 0 -1px var(--tan); }
   #rank .pos { font-family: var(--serif); font-style: italic; font-size: 21px; color: var(--tan); min-width: 22px; text-align: right; line-height: 1; }
-  #rank .grip { color: var(--grey); letter-spacing: -2px; font-size: 14px; }
+  #rank .grip { color: var(--grey); letter-spacing: -2px; font-size: 16px; padding: 10px 8px; margin: -10px -6px; touch-action: none; cursor: grab; }
+  #rank li.lifted { border-color: var(--tan); background: var(--teal-deep); }
   #rank .name { flex: 1; }
   #rank li:first-child { border-color: var(--tan-deep); }
   #rank button {
     width: 34px; height: 34px; background: transparent; color: var(--tan); border: 1px solid var(--hair);
     border-radius: 4px; font: inherit; font-size: 15px; cursor: pointer; line-height: 1;
   }
-  #rank button:hover:not(:disabled) { border-color: var(--tan); }
+  @media (hover: hover) { #rank button:hover:not(:disabled) { border-color: var(--tan); } }
   #rank button:disabled { opacity: 0.25; cursor: default; }
 
   /* Drinks grid */
@@ -172,7 +174,7 @@
     font: inherit; cursor: pointer; display: flex; flex-direction: column; gap: 3px;
     transition: border-color .12s ease, background .12s ease;
   }
-  .slot:hover { border-color: var(--tan); }
+  @media (hover: hover) { .slot:hover { border-color: var(--tan); } }
   .slot .shift { font-size: 10.5px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--tan-deep); font-weight: 600; }
   .slot .what { font-family: var(--serif); font-size: 21px; line-height: 1.15; }
   .slot .when { font-size: 13px; color: rgba(241,242,239,0.7); }
@@ -212,6 +214,8 @@
     .day { min-height: 44px; font-size: 15px; }
     .slot.none { flex-direction: column; align-items: flex-start; }
     .slot.none .status { margin: 0; }
+    #rank li { gap: 8px; padding-left: 10px; }
+    #rank .name { font-size: 15px; }
   }
 </style>
 </head>
@@ -307,7 +311,9 @@
 <script>
 /* Paste the Google Apps Script web-app URL here (see _backend/Code.gs).
    While empty, the page runs in preview mode using this browser's storage. */
-const API_URL = 'https://script.google.com/macros/s/AKfycbwV9V91FZ5FjLQWfGlN_g9e1rogSBnvHF1wanFIbTKwlrpcPMpDE8YalhkXk1w3D8Fa_g/exec';
+const LIVE_API = 'https://script.google.com/macros/s/AKfycbwV9V91FZ5FjLQWfGlN_g9e1rogSBnvHF1wanFIbTKwlrpcPMpDE8YalhkXk1w3D8Fa_g/exec';
+// On a local preview, never touch the real backend: use this browser's storage instead.
+const API_URL = /^(localhost|127\.0\.0\.1)$/.test(location.hostname) ? '' : LIVE_API;
 
 const BLACKOUT = [12, 13, 14, 15, 27];
 const YEAR = 2027, MONTH = 0; // January 2027
@@ -324,6 +330,7 @@ const SHIFT = { am: ['Morning shift', '8:00am – 9:30am'], pm: ['Evening shift'
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const isOff = (d) => { const w = new Date(YEAR, MONTH, d).getDay(); return w === 0 || w === 6 || BLACKOUT.includes(d); };
+const FINE = window.matchMedia && matchMedia('(hover: hover) and (pointer: fine)').matches; // mouse/trackpad
 const iso = (d) => `${YEAR}-01-${String(d).padStart(2, '0')}`;
 
 let me = null;                 // { email, first }
@@ -378,7 +385,7 @@ function renderCal() {
     const k = iso(d), off = isOff(d), on = ranked.includes(k);
     // Don't double-count my own unsaved click; counts come from saved answers only.
     const c = state.counts[k] || 0;
-    h += `<button type="button" class="day" data-date="${k}" aria-pressed="${on}" ${off ? 'disabled' : 'draggable="true"'}
+    h += `<button type="button" class="day" data-date="${k}" aria-pressed="${on}" ${off ? 'disabled' : FINE ? 'draggable="true"' : ''}
             aria-label="January ${d}${off ? ', blacked out' : ''}"><span>${d}</span><small>${off || !c ? '' : c + ' in'}</small></button>`;
   }
   $('cal').innerHTML = h;
@@ -391,12 +398,13 @@ function renderRank() {
   const n = ranked.length;
   $('rank-zone').hidden = pref !== true;
   document.querySelectorAll('#pref .choice').forEach((b) => b.setAttribute('aria-pressed', pref === (b.dataset.pref === 'yes')));
-  $('rank-hint').textContent = !n ? 'Click dates on the calendar, or drag them here.'
-    : n === 1 ? 'Pick a few more, then drag to put your best date first.'
-    : 'Drag to reorder — your best date goes at the top.';
+  $('rank-hint').textContent = !n ? (FINE ? 'Click dates on the calendar, or drag them here.' : 'Tap dates on the calendar to add them here.')
+    : n === 1 ? 'Pick a few more, then put your best date first.'
+    : FINE ? 'Drag to reorder — your best date goes at the top.'
+    : 'Drag the ⋮⋮ handle or tap the arrows — your best date goes at the top.';
   $('rank').innerHTML = ranked.map((k, i) => {
-    const name = new Date(YEAR, MONTH, +k.slice(8)).toLocaleDateString('en-CA', { weekday: 'long', month: 'long', day: 'numeric' });
-    return `<li draggable="true" data-date="${k}">
+    const name = new Date(YEAR, MONTH, +k.slice(8)).toLocaleDateString('en-CA', { weekday: 'short', month: 'long', day: 'numeric' });
+    return `<li ${FINE ? 'draggable="true"' : ''} data-date="${k}">
         <span class="pos">${i + 1}</span><span class="grip" aria-hidden="true">⋮⋮</span><span class="name">${name}</span>
         <button type="button" data-move="-1" aria-label="Move ${name} up" ${i === 0 ? 'disabled' : ''}>↑</button>
         <button type="button" data-move="1" aria-label="Move ${name} down" ${i === n - 1 ? 'disabled' : ''}>↓</button>
@@ -467,6 +475,36 @@ $('rank').addEventListener('click', (e) => {
   const again = document.querySelector(`#rank li[data-date="${k}"] button[data-move="${m}"]:not(:disabled)`);
   if (again) again.focus();
 });
+
+// Touch (iPhone etc.): drag a row by its ⋮⋮ handle. Native drag-and-drop doesn't work there.
+let touchDate = null;
+$('rank').addEventListener('pointerdown', (e) => {
+  const g = e.target.closest('.grip');
+  if (!g || e.pointerType === 'mouse') return;
+  e.preventDefault();
+  touchDate = g.closest('li').dataset.date;
+  g.closest('li').classList.add('lifted');
+});
+$('rank').addEventListener('pointermove', (e) => {
+  if (!touchDate) return;
+  e.preventDefault();
+  clearMarks();
+  const t = dropIndex(e.clientY);
+  if (t.li) t.li.classList.add(t.cls);
+});
+const endTouch = (e, commit) => {
+  if (!touchDate) return;
+  const k = touchDate; touchDate = null;
+  if (commit) {
+    let { i } = dropIndex(e.clientY);
+    const from = ranked.indexOf(k);
+    ranked.splice(from, 1); if (from < i) i--;
+    ranked.splice(i, 0, k);
+  }
+  renderCal();
+};
+$('rank').addEventListener('pointerup', (e) => endTouch(e, true));
+$('rank').addEventListener('pointercancel', (e) => endTouch(e, false));
 
 let dragDate = null;
 const clearMarks = () => document.querySelectorAll('#rank li').forEach((li) => li.classList.remove('before', 'after'));
@@ -570,8 +608,21 @@ $('email').addEventListener('input', () => {
 $('submit').addEventListener('click', async () => {
   if (!me) return;
   if (!slot) return say('submit-msg', 'Please pick a drinks/coffee time — or “None of these work for me”.', 'err');
-  $('submit').disabled = true; say('submit-msg', 'Sending…');
+  $('submit').disabled = true; say('submit-msg', 'Checking that time is still free…');
   try {
+    // Look again before sending: has someone taken this time since the page loaded?
+    if (slot !== 'none') {
+      const now = await api('state');
+      if (now.ok) {
+        state = now.state;
+        if (state.slots[slot] && slot !== mySlot) {
+          const who = state.slots[slot];
+          slot = mySlot; render();
+          return say('submit-msg', `${who} just booked that time — please pick another, then send again.`, 'err');
+        }
+      }
+    }
+    say('submit-msg', 'Sending…');
     const r = await api('submit', {
       email: me.email, first: $('first').value.trim() || me.first,
       dates: pref === true ? ranked.slice() : ranked.slice().sort(), pref: pref === true, ooo: $('ooo').value.trim(), slot,
@@ -604,6 +655,7 @@ if (!API_URL) $('demo-banner').hidden = false;
 render();
 refresh();
 setInterval(() => { if (!document.hidden) refresh(); }, 30000);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) refresh(); });
 </script>
 </body>
 </html>
