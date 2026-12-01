@@ -1,0 +1,206 @@
+/**
+ * Hampton | Front Street — scheduling backend (Google Apps Script).
+ *
+ * Lives in a Google Sheet (Extensions → Apps Script). The Sheet stores the
+ * member list and everyone's answers; this script validates e-mails, books
+ * slots atomically, and sends the calendar invites from the Google account
+ * that deploys it.
+ *
+ * Setup:
+ *   1. Create a Google Sheet, open Extensions → Apps Script, paste this file.
+ *   2. Run `setup` once (authorise when prompted). It creates three tabs:
+ *        Members   — column A: one member e-mail per row
+ *        Config    — HOLD_EMAIL: the address that gets the "Hampton Commitment" hold
+ *        Responses — filled in by the script
+ *   3. Fill in Members and Config.
+ *   4. Deploy → New deployment → Web app. Execute as: Me. Access: Anyone.
+ *   5. Paste the web-app URL into API_URL in index.html.
+ *
+ * This folder starts with "_" so GitHub Pages does not serve it.
+ */
+
+const TZ = 'America/Toronto';
+const BLACKOUT = [12, 13, 14, 15, 27]; // January 2027
+const HOLD_TITLE = 'Hampton Commitment';
+
+const SLOTS = {
+  'dec14-am': { date: '2026-12-14', shift: 'am', what: 'Breakfast at Ace Hotel',        venue: 'Ace Hotel Toronto' },
+  'dec14-pm': { date: '2026-12-14', shift: 'pm', what: 'Cocktails at Sammarco',         venue: 'Sammarco, Toronto' },
+  'dec15-am': { date: '2026-12-15', shift: 'am', what: 'Breakfast at Ace Hotel',        venue: 'Ace Hotel Toronto' },
+  'dec15-pm': { date: '2026-12-15', shift: 'pm', what: 'Cocktails at Royal York',       venue: 'Fairmont Royal York, Toronto' },
+  'dec17-pm': { date: '2026-12-17', shift: 'pm', what: 'Cocktails at Sammarco',         venue: 'Sammarco, Toronto' },
+  'dec29-am': { date: '2026-12-29', shift: 'am', what: 'Breakfast at Royal York',       venue: 'Fairmont Royal York, Toronto' },
+  'dec29-pm': { date: '2026-12-29', shift: 'pm', what: 'Cocktails at Canoe',            venue: 'Canoe, Toronto' },
+  'dec30-am': { date: '2026-12-30', shift: 'am', what: 'Breakfast at Royal York',       venue: 'Fairmont Royal York, Toronto' },
+  'dec30-pm': { date: '2026-12-30', shift: 'pm', what: 'Cocktails at Richmond Station', venue: 'Richmond Station, Toronto' },
+};
+const HOURS = { am: ['08:00', '09:30'], pm: ['17:30', '19:00'] };
+
+// Responses columns
+const COLS = ['email', 'first', 'dates', 'ooo', 'slot', 'inviteEventId', 'holdEventId', 'updated'];
+
+function setup() {
+  const ss = SpreadsheetApp.getActive();
+  const tab = (name, header) => {
+    let sh = ss.getSheetByName(name);
+    if (!sh) { sh = ss.insertSheet(name); sh.appendRow(header); sh.setFrozenRows(1); }
+    return sh;
+  };
+  tab('Members', ['email']);
+  const cfg = tab('Config', ['key', 'value']);
+  if (cfg.getLastRow() < 2) cfg.appendRow(['HOLD_EMAIL', '']);
+  tab('Responses', COLS);
+  CalendarApp.getDefaultCalendar(); // triggers the calendar permission prompt
+}
+
+function doGet() { return json({ ok: true, state: publicState(readResponses()) }); }
+
+function doPost(e) {
+  let body;
+  try { body = JSON.parse(e.postData.contents); } catch (err) { return json({ ok: false, error: 'bad_input' }); }
+  const action = body.action;
+  if (action === 'state') return json({ ok: true, state: publicState(readResponses()) });
+
+  const email = String(body.email || '').trim().toLowerCase();
+  const first = clean(body.first, 40);
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || !first) return json({ ok: false, error: 'bad_input' });
+  if (!isMember(email)) return json({ ok: false, error: 'not_member' });
+
+  if (action === 'verify') {
+    const rows = readResponses();
+    const mine = rows.filter((r) => r.email === email)[0];
+    return json({
+      ok: true, state: publicState(rows),
+      me: mine ? { dates: mine.dates ? mine.dates.split(',') : [], ooo: mine.ooo, slot: mine.slot } : null,
+    });
+  }
+  if (action === 'submit') return json(submit(email, first, body));
+  return json({ ok: false, error: 'unknown' });
+}
+
+function submit(email, first, body) {
+  const slot = String(body.slot || '');
+  if (slot !== 'none' && !SLOTS[slot]) return { ok: false, error: 'bad_input' };
+  const dates = (Array.isArray(body.dates) ? body.dates : [])
+    .map(String)
+    .filter((d) => /^2027-01-(0[1-9]|[12]\d|3[01])$/.test(d) && BLACKOUT.indexOf(Number(d.slice(8))) === -1)
+    .filter((d, i, a) => a.indexOf(d) === i)
+    .sort();
+  const ooo = clean(body.ooo, 600);
+
+  const lock = LockService.getScriptLock();
+  lock.waitLock(25000); // one booking at a time, so two people can't take the same slot
+  try {
+    const sh = SpreadsheetApp.getActive().getSheetByName('Responses');
+    const rows = readResponses();
+    if (slot !== 'none' && rows.some((r) => r.slot === slot && r.email !== email)) {
+      return { ok: false, error: 'slot_taken', state: publicState(rows) };
+    }
+    const prev = rows.filter((r) => r.email === email)[0];
+    let inviteId = prev ? prev.inviteEventId : '';
+    let holdId = prev ? prev.holdEventId : '';
+
+    if (!prev || prev.slot !== slot) {
+      // Release any earlier booking, then create the new events.
+      [inviteId, holdId].forEach(cancelEvent);
+      inviteId = ''; holdId = '';
+      if (slot !== 'none') {
+        const ids = createEvents(slot, email, first);
+        inviteId = ids.invite; holdId = ids.hold;
+      }
+    }
+
+    const record = [email, first, dates.join(','), ooo, slot, inviteId, holdId, new Date()];
+    if (prev) sh.getRange(prev.row, 1, 1, COLS.length).setValues([record]);
+    else sh.appendRow(record);
+    SpreadsheetApp.flush();
+
+    return { ok: true, state: publicState(readResponses()), me: { dates: dates, ooo: ooo, slot: slot } };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+function createEvents(slotId, email, first) {
+  const s = SLOTS[slotId];
+  const start = Utilities.parseDate(s.date + ' ' + HOURS[s.shift][0], TZ, 'yyyy-MM-dd HH:mm');
+  const end = Utilities.parseDate(s.date + ' ' + HOURS[s.shift][1], TZ, 'yyyy-MM-dd HH:mm');
+  const cal = CalendarApp.getDefaultCalendar();
+
+  const invite = cal.createEvent('Hampton | Front Street — ' + s.what + ' with Luke', start, end, {
+    location: s.venue,
+    description: 'Hi ' + first + ' — looking forward to it. This one is on me.\n\nIf something comes up, write me at luke@shed.vc.',
+    guests: email,
+    sendInvites: true,
+  });
+
+  const holdEmail = config('HOLD_EMAIL');
+  let hold = null;
+  if (holdEmail) {
+    hold = cal.createEvent(HOLD_TITLE, start, end, {
+      location: s.venue,
+      description: s.what + ' with ' + first + ' (' + email + ').',
+      guests: holdEmail,
+      sendInvites: true,
+    });
+  }
+  return { invite: invite.getId(), hold: hold ? hold.getId() : '' };
+}
+
+function cancelEvent(id) {
+  if (!id) return;
+  try { const ev = CalendarApp.getDefaultCalendar().getEventById(id); if (ev) ev.deleteEvent(); } catch (err) {}
+}
+
+/* ---------- helpers ---------- */
+
+function readResponses() {
+  const sh = SpreadsheetApp.getActive().getSheetByName('Responses');
+  const last = sh.getLastRow();
+  if (last < 2) return [];
+  return sh.getRange(2, 1, last - 1, COLS.length).getValues().map((v, i) => ({
+    row: i + 2,
+    email: String(v[0]).trim().toLowerCase(),
+    first: String(v[1]),
+    dates: String(v[2]),
+    ooo: String(v[3]),
+    slot: String(v[4]),
+    inviteEventId: String(v[5]),
+    holdEventId: String(v[6]),
+  })).filter((r) => r.email);
+}
+
+/** Only what the whole group may see: first names on booked slots, and per-date tallies. */
+function publicState(rows) {
+  const state = { slots: {}, counts: {} };
+  rows.forEach((r) => {
+    if (SLOTS[r.slot]) state.slots[r.slot] = r.first;
+    if (r.dates) r.dates.split(',').forEach((d) => { state.counts[d] = (state.counts[d] || 0) + 1; });
+  });
+  return state;
+}
+
+function isMember(email) {
+  const sh = SpreadsheetApp.getActive().getSheetByName('Members');
+  const last = sh.getLastRow();
+  if (last < 2) return false;
+  return sh.getRange(2, 1, last - 1, 1).getValues().some((v) => String(v[0]).trim().toLowerCase() === email);
+}
+
+function config(key) {
+  const sh = SpreadsheetApp.getActive().getSheetByName('Config');
+  const rows = sh.getDataRange().getValues();
+  for (let i = 1; i < rows.length; i++) if (String(rows[i][0]).trim() === key) return String(rows[i][1]).trim();
+  return '';
+}
+
+/** Trim, cap length, and stop a value being read by Sheets as a formula. */
+function clean(v, max) {
+  let s = String(v == null ? '' : v).trim().slice(0, max);
+  if (/^[=+\-@]/.test(s)) s = "'" + s;
+  return s;
+}
+
+function json(obj) {
+  return ContentService.createTextOutput(JSON.stringify(obj)).setMimeType(ContentService.MimeType.JSON);
+}
