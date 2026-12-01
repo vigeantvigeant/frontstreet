@@ -13,6 +13,7 @@
  *        Config    — HOLD_EMAIL: the address that gets the "Hampton Commitment" hold
  *        Responses — filled in by the script. `ranked` = yes means the dates are in the
  *                    member's order of preference, best first; no means no preference.
+ *                    `startOk` = confirmed a 10:30am start; `host`/`hostWhere` = hosting offer.
  *
  * When every address in Members has answered, the script e-mails a summary to the
  * account that deployed it (once; it re-sends if someone new is added and answers).
@@ -28,7 +29,6 @@ const BLACKOUT = [12, 13, 14, 15, 27]; // January 2027 (weekends are blocked too
 const HOLD_TITLE = 'Hampton Commitment';
 
 const SLOTS = {
-  'dec14-am': { date: '2026-12-14', shift: 'am', what: 'Breakfast at Ace Hotel',        venue: 'Ace Hotel Toronto, 51 Camden St, Toronto, ON M5V 1V2' },
   'dec14-pm': { date: '2026-12-14', shift: 'pm', what: 'Cocktails at Sammarco',         venue: 'Sammarco, 4 Front St E, Toronto, ON' },
   'dec15-am': { date: '2026-12-15', shift: 'am', what: 'Breakfast at Ace Hotel',        venue: 'Ace Hotel Toronto, 51 Camden St, Toronto, ON M5V 1V2' },
   'dec15-pm': { date: '2026-12-15', shift: 'pm', what: 'Cocktails at Royal York',       venue: 'Fairmont Royal York, 100 Front St W, Toronto, ON M5J 1E3' },
@@ -41,7 +41,7 @@ const SLOTS = {
 const HOURS = { am: ['08:00', '09:30'], pm: ['17:30', '19:00'] };
 
 // Responses columns
-const COLS = ['email', 'first', 'dates', 'ooo', 'slot', 'inviteEventId', 'holdEventId', 'updated', 'ranked'];
+const COLS = ['email', 'first', 'dates', 'ooo', 'slot', 'inviteEventId', 'holdEventId', 'updated', 'ranked', 'startOk', 'host', 'hostWhere'];
 
 function setup() {
   const ss = SpreadsheetApp.getActive();
@@ -76,7 +76,7 @@ function doPost(e) {
     const mine = rows.filter((r) => r.email === email)[0];
     return json({
       ok: true, state: publicState(rows),
-      me: mine ? { dates: mine.dates ? mine.dates.split(',') : [], pref: mine.pref, ooo: mine.ooo, slot: mine.slot } : null,
+      me: mine ? { dates: mine.dates ? mine.dates.split(',') : [], pref: mine.pref, startOk: mine.startOk, host: mine.host, hostWhere: mine.hostWhere, ooo: mine.ooo, slot: mine.slot } : null,
     });
   }
   if (action === 'submit') return json(submit(email, first, body));
@@ -93,6 +93,9 @@ function submit(email, first, body) {
     .filter((d, i, a) => a.indexOf(d) === i); // kept in the order sent: the member's ranking, best first
   const ooo = clean(body.ooo, 600);
   const pref = body.pref === true;
+  const startOk = body.startOk === true; // confirmed a 10:30am start works on the selected dates
+  const host = body.host === true;
+  const hostWhere = host ? clean(body.hostWhere, 200) : '';
 
   const lock = LockService.getScriptLock();
   lock.waitLock(25000); // one booking at a time, so two people can't take the same slot
@@ -116,14 +119,15 @@ function submit(email, first, body) {
       }
     }
 
-    const record = [email, first, dates.join(','), ooo, slot, inviteId, holdId, new Date(), pref ? 'yes' : 'no'];
+    const record = [email, first, dates.join(','), ooo, slot, inviteId, holdId, new Date(), pref ? 'yes' : 'no',
+      startOk ? 'yes' : 'no', host ? 'yes' : 'no', hostWhere];
     if (prev) sh.getRange(prev.row, 1, 1, COLS.length).setValues([record]);
     else sh.appendRow(record);
     SpreadsheetApp.flush();
 
     const all = readResponses();
     try { notifyIfEveryoneIn(all); } catch (err) { console.error(err); } // never fail a booking over the summary mail
-    return { ok: true, state: publicState(all), me: { dates: dates, pref: pref, ooo: ooo, slot: slot } };
+    return { ok: true, state: publicState(all), me: { dates: dates, pref: pref, startOk: startOk, host: host, hostWhere: hostWhere, ooo: ooo, slot: slot } };
   } finally {
     lock.releaseLock();
   }
@@ -215,11 +219,17 @@ function buildSummary(allRows, members) {
     out.push('  ' + pretty(d) + ' — ' + x.who.length + '/' + rows.length +
       (x.who.length === rows.length && rows.length ? '  ** works for everyone **' : '  (not: ' + missing.join(', ') + ')'));
   });
+  const hosts = rows.filter((r) => r.host);
+  out.push('', 'WILLING TO HOST');
+  if (!hosts.length) out.push('  Nobody yet.');
+  hosts.forEach((r) => out.push('  ' + r.first + (r.hostWhere ? ' — ' + r.hostWhere : ' (no location given)')));
   out.push('', 'EACH PERSON');
   rows.forEach((r) => {
     const list = (r.dates ? r.dates.split(',') : []).map(pretty);
     out.push('  ' + r.first + ' <' + r.email + '>');
     out.push('    Dates' + (r.pref ? ' (ranked, best first)' : ' (no preference)') + ': ' + (list.join(', ') || 'none'));
+    if (list.length) out.push('    10:30am start confirmed: ' + (r.startOk ? 'yes' : 'NO'));
+    out.push('    Hosting: ' + (r.host ? 'yes' + (r.hostWhere ? ' — ' + r.hostWhere : '') : 'no'));
     out.push('    OOO: ' + (r.ooo || '—'));
     out.push('    Drinks/coffee: ' + (SLOTS[r.slot] ? SLOTS[r.slot].what + ', ' + pretty(SLOTS[r.slot].date) : 'none of the times work'));
   });
@@ -242,6 +252,9 @@ function readResponses() {
     inviteEventId: String(v[5]),
     holdEventId: String(v[6]),
     pref: String(v[8]).trim().toLowerCase() === 'yes',
+    startOk: String(v[9]).trim().toLowerCase() === 'yes',
+    host: String(v[10]).trim().toLowerCase() === 'yes',
+    hostWhere: String(v[11]),
   })).filter((r) => r.email);
 }
 

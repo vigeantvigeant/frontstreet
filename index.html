@@ -133,6 +133,13 @@
   @media (hover: hover) { .choice:hover { border-color: var(--tan); } }
   .choice[aria-pressed=true] { background: var(--tan); color: var(--teal); border-color: var(--tan); font-weight: 600; }
 
+  /* 10:30 confirmation */
+  .confirm { display: flex; gap: 14px; align-items: flex-start; max-width: 560px; margin-top: 22px; padding: 16px 18px; border: 1px solid var(--hair); border-radius: 4px; background: var(--teal-deep); cursor: pointer; }
+  .confirm input { width: 22px; height: 22px; margin-top: 2px; accent-color: var(--tan); flex: none; }
+  .confirm b { font-weight: 600; display: block; }
+  .confirm small { display: block; color: var(--grey); font-size: 13.5px; margin-top: 3px; }
+  .confirm.need { border-color: #f0a58f; }
+
   /* Ranked list */
   .rank { max-width: 560px; margin-top: 16px; padding: 18px; border: 1px dashed var(--hair); border-radius: 4px; transition: border-color .12s ease, background .12s ease; }
   .rank.over { border-color: var(--tan); background: rgba(209,191,174,0.05); }
@@ -233,7 +240,7 @@
   <div class="hero">
     <div class="eyebrow">Forum scheduling</div>
     <h1>Let’s get January <em>on the calendar.</em></h1>
-    <p class="lede">Three quick things: the January dates that work for you, anything you already know you’re out for, and a drink or a coffee with me before our first Forum meeting.</p>
+    <p class="lede">A few quick things: the January dates that work for you, whether you’d host, anything you already know you’re out for, and a drink or a coffee with me before our first Forum meeting.</p>
   </div>
 
   <section class="step" id="step-you">
@@ -274,11 +281,29 @@
           <p class="rank-hint" id="rank-hint"></p>
           <ol id="rank"></ol>
         </div>
+        <label class="confirm" id="start-wrap">
+          <input type="checkbox" id="start-ok">
+          <span><b>I confirm a 10:30am start works for me on every date I selected.</b>
+          <small>If 10:30am doesn’t work on one of them, please unselect that date.</small></span>
+        </label>
       </div>
     </section>
 
     <section class="step">
-      <div class="step-head"><span class="step-num">03</span><h2>Currently Scheduled Out of Office</h2></div>
+      <div class="step-head"><span class="step-num">03</span><h2>Hosting</h2></div>
+      <div class="step-body">
+        <div class="rank-title">I would be interested in hosting the forum meeting</div>
+        <div class="pref-btns" id="host">
+          <button type="button" class="choice" data-host="yes" aria-pressed="false">Yes</button>
+          <button type="button" class="choice" data-host="no" aria-pressed="false">No</button>
+        </div>
+        <label class="f" id="host-where-wrap" hidden style="max-width:640px;margin-top:18px"><span>Where?</span>
+          <input type="text" id="host-where" maxlength="200" placeholder="e.g. our office boardroom at King &amp; Bay"></label>
+      </div>
+    </section>
+
+    <section class="step">
+      <div class="step-head"><span class="step-num">04</span><h2>Currently Scheduled Out of Office</h2></div>
       <div class="step-body">
         <p>Any dates you currently have scheduled as OOO or unavailable? If new ones pop up later, just write me at <a href="mailto:luke@shed.vc">luke@shed.vc</a> and they’ll get added to the blackout list.</p>
         <textarea id="ooo" maxlength="600" placeholder="e.g. Feb 14–21 (family trip), March 3, the week of April 12"></textarea>
@@ -286,7 +311,7 @@
     </section>
 
     <section class="step">
-      <div class="step-head"><span class="step-num">04</span><h2>Drinks or coffee, on me</h2></div>
+      <div class="step-head"><span class="step-num">05</span><h2>Drinks or coffee, on me</h2></div>
       <div class="step-body">
         <p>I’d love the opportunity to buy you 1-to-many drinks or coffees before our first Forum meeting. Pick one time that works — once it’s taken, it’s booked.</p>
         <div class="days" id="days"></div>
@@ -319,7 +344,7 @@ const BLACKOUT = [12, 13, 14, 15, 27];
 const YEAR = 2027, MONTH = 0; // January 2027
 
 const DAYS = [
-  { label: 'Monday',    date: 'Dec 14', am: { id: 'dec14-am', what: 'Breakfast at Ace Hotel' },  pm: { id: 'dec14-pm', what: 'Cocktails at Sammarco' } },
+  { label: 'Monday',    date: 'Dec 14', am: null,                                                pm: { id: 'dec14-pm', what: 'Cocktails at Sammarco' } },
   { label: 'Tuesday',   date: 'Dec 15', am: { id: 'dec15-am', what: 'Breakfast at Ace Hotel' },  pm: { id: 'dec15-pm', what: 'Cocktails at Royal York' } },
   { label: 'Thursday',  date: 'Dec 17', am: null,                                                pm: { id: 'dec17-pm', what: 'Cocktails at Sammarco' } },
   { label: 'Tuesday',   date: 'Dec 29', am: { id: 'dec29-am', what: 'Breakfast at Royal York' }, pm: { id: 'dec29-pm', what: 'Cocktails at Canoe' } },
@@ -336,6 +361,7 @@ const iso = (d) => `${YEAR}-01-${String(d).padStart(2, '0')}`;
 let me = null;                 // { email, first }
 let state = { slots: {}, counts: {} };
 let ranked = [];               // ISO dates, best first
+let host = null;               // true / false / null = not answered
 let pref = false;              // true = wants to rank, false = no preference (the default)
 let slot = null;               // slot id | 'none' | null
 let mySlot = null;             // slot I hold on the server
@@ -368,7 +394,7 @@ function demo(action, p) {
   if (action === 'submit') {
     const holder = Object.keys(db).find((k) => k !== key && db[k].slot === p.slot && p.slot !== 'none');
     if (holder) return { ok: false, error: 'slot_taken', state: pub() };
-    db[key] = { first: p.first, dates: p.dates, pref: p.pref, ooo: p.ooo, slot: p.slot };
+    db[key] = { first: p.first, dates: p.dates, pref: p.pref, startOk: p.startOk, host: p.host, hostWhere: p.hostWhere, ooo: p.ooo, slot: p.slot };
     try { localStorage.setItem('hampton-demo', JSON.stringify(db)); } catch (e) {}
     return { ok: true, state: pub(), me: db[key] };
   }
@@ -439,7 +465,12 @@ function renderSlots() {
   none.querySelector('.status').textContent = slot === 'none' ? 'Selected' : '';
 }
 
-function render() { renderCal(); renderSlots(); }
+function renderHost() {
+  document.querySelectorAll('#host .choice').forEach((b) => b.setAttribute('aria-pressed', host === (b.dataset.host === 'yes')));
+  $('host-where-wrap').hidden = host !== true;
+}
+
+function render() { renderCal(); renderSlots(); renderHost(); }
 
 function describe(id) {
   for (const d of DAYS) for (const sh of ['am', 'pm']) {
@@ -456,6 +487,15 @@ $('cal').addEventListener('click', (e) => {
   ranked.includes(k) ? ranked = ranked.filter((d) => d !== k) : ranked.push(k);
   renderCal();
 });
+
+$('host').addEventListener('click', (e) => {
+  const b = e.target.closest('.choice');
+  if (!b) return;
+  host = b.dataset.host === 'yes';
+  renderHost();
+  if (host) $('host-where').focus();
+});
+$('start-ok').addEventListener('change', () => $('start-wrap').classList.remove('need'));
 
 $('pref').addEventListener('click', (e) => {
   const b = e.target.closest('.choice');
@@ -581,13 +621,16 @@ $('who').addEventListener('submit', async (e) => {
     if (r.me) {
       ranked = (r.me.dates || []).filter((d) => !isOff(+d.slice(8)));
       pref = r.me.pref === true;
+      $('start-ok').checked = r.me.startOk === true;
+      host = r.me.host === true ? true : r.me.host === false ? false : null;
+      $('host-where').value = r.me.hostWhere || '';
       $('ooo').value = r.me.ooo || '';
       slot = mySlot = r.me.slot || null;
       if (mySlot === 'none') mySlot = null;
       say('who-msg', `Welcome back, ${first} — your earlier answers are loaded. Change anything and re-send.`, 'ok');
       $('submit').textContent = 'Update my answers';
     } else {
-      say('who-msg', `Thanks, ${first}. Three more steps below.`, 'ok');
+      say('who-msg', `Thanks, ${first}. A few more steps below.`, 'ok');
     }
     $('rest').classList.remove('locked'); $('rest').removeAttribute('aria-disabled');
     render();
@@ -599,7 +642,8 @@ $('who').addEventListener('submit', async (e) => {
 // If they edit their e-mail after verifying, lock the rest again.
 $('email').addEventListener('input', () => {
   if (!me) return;
-  me = null; mySlot = null; slot = null; ranked = []; pref = false;
+  me = null; mySlot = null; slot = null; ranked = []; pref = false; host = null;
+  $('start-ok').checked = false; $('host-where').value = '';
   $('ooo').value = ''; $('done').style.display = 'none'; $('submit').textContent = 'Send my answers';
   $('rest').classList.add('locked'); $('rest').setAttribute('aria-disabled', 'true');
   say('who-msg', '');
@@ -607,6 +651,11 @@ $('email').addEventListener('input', () => {
 
 $('submit').addEventListener('click', async () => {
   if (!me) return;
+  if (ranked.length && !$('start-ok').checked) {
+    $('start-wrap').classList.add('need');
+    $('start-wrap').scrollIntoView({ block: 'center' });
+    return say('submit-msg', 'Please confirm that a 10:30am start works on the dates you selected (step 02).', 'err');
+  }
   if (!slot) return say('submit-msg', 'Please pick a drinks/coffee time — or “None of these work for me”.', 'err');
   $('submit').disabled = true; say('submit-msg', 'Checking that time is still free…');
   try {
@@ -625,7 +674,8 @@ $('submit').addEventListener('click', async () => {
     say('submit-msg', 'Sending…');
     const r = await api('submit', {
       email: me.email, first: $('first').value.trim() || me.first,
-      dates: pref === true ? ranked.slice() : ranked.slice().sort(), pref: pref === true, ooo: $('ooo').value.trim(), slot,
+      dates: pref === true ? ranked.slice() : ranked.slice().sort(), pref: pref === true, startOk: $('start-ok').checked,
+      host: host === true, hostWhere: host === true ? $('host-where').value.trim() : '', ooo: $('ooo').value.trim(), slot,
     });
     if (r.state) state = r.state;
     if (!r.ok) {
