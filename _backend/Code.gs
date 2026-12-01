@@ -11,7 +11,7 @@
  *   2. Run `setup` once (authorise when prompted). It creates three tabs:
  *        Members   — column A: one member e-mail per row
  *        Config    — HOLD_EMAIL: the address that gets the "Hampton Commitment" hold
- *        Responses — filled in by the script
+ *        Responses — filled in by the script (dates are listed in ranked order, best first)
  *   3. Fill in Members and Config.
  *   4. Deploy → New deployment → Web app. Execute as: Me. Access: Anyone.
  *   5. Paste the web-app URL into API_URL in index.html.
@@ -20,7 +20,7 @@
  */
 
 const TZ = 'America/Toronto';
-const BLACKOUT = [12, 13, 14, 15, 27]; // January 2027
+const BLACKOUT = [12, 13, 14, 15, 27]; // January 2027 (weekends are blocked too)
 const HOLD_TITLE = 'Hampton Commitment';
 
 const SLOTS = {
@@ -84,8 +84,8 @@ function submit(email, first, body) {
   const dates = (Array.isArray(body.dates) ? body.dates : [])
     .map(String)
     .filter((d) => /^2027-01-(0[1-9]|[12]\d|3[01])$/.test(d) && BLACKOUT.indexOf(Number(d.slice(8))) === -1)
-    .filter((d, i, a) => a.indexOf(d) === i)
-    .sort();
+    .filter((d) => { const w = new Date(d + 'T12:00:00Z').getUTCDay(); return w !== 0 && w !== 6; }) // no weekends
+    .filter((d, i, a) => a.indexOf(d) === i); // kept in the order sent: the member's ranking, best first
   const ooo = clean(body.ooo, 600);
 
   const lock = LockService.getScriptLock();

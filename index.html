@@ -122,6 +122,33 @@
   .legend .l-on { background: var(--tan); }
   .legend .l-off { border-style: dashed; background: repeating-linear-gradient(135deg, transparent 0 3px, rgba(209,191,174,0.25) 3px 4px); }
 
+  /* Ranked list */
+  .rank { max-width: 560px; margin-top: 30px; padding: 18px; border: 1px dashed var(--hair); border-radius: 4px; transition: border-color .12s ease, background .12s ease; }
+  .rank.over { border-color: var(--tan); background: rgba(209,191,174,0.05); }
+  .rank-title { font-family: var(--serif); font-size: 24px; line-height: 1.1; }
+  .rank-hint { font-size: 13.5px; color: var(--grey); margin: 4px 0 0; }
+  #rank { list-style: none; margin-top: 12px; display: grid; gap: 6px; }
+  #rank:empty { display: none; }
+  #rank li {
+    display: flex; align-items: center; gap: 12px; padding: 9px 8px 9px 12px;
+    background: var(--teal-lift); border: 1px solid var(--hair-soft); border-radius: 4px;
+    cursor: grab; user-select: none; -webkit-user-select: none;
+  }
+  #rank li:active { cursor: grabbing; }
+  #rank li.dragging { opacity: 0.35; }
+  #rank li.before { box-shadow: 0 -3px 0 -1px var(--tan); }
+  #rank li.after { box-shadow: 0 3px 0 -1px var(--tan); }
+  #rank .pos { font-family: var(--serif); font-style: italic; font-size: 21px; color: var(--tan); min-width: 22px; text-align: right; line-height: 1; }
+  #rank .grip { color: var(--grey); letter-spacing: -2px; font-size: 14px; }
+  #rank .name { flex: 1; }
+  #rank li:first-child { border-color: var(--tan-deep); }
+  #rank button {
+    width: 34px; height: 34px; background: transparent; color: var(--tan); border: 1px solid var(--hair);
+    border-radius: 4px; font: inherit; font-size: 15px; cursor: pointer; line-height: 1;
+  }
+  #rank button:hover:not(:disabled) { border-color: var(--tan); }
+  #rank button:disabled { opacity: 0.25; cursor: default; }
+
   /* Drinks grid */
   .days { display: grid; grid-template-columns: repeat(5, 1fr); gap: 10px; }
   .daycol { display: grid; grid-template-rows: auto 1fr 1fr; gap: 8px; }
@@ -212,15 +239,19 @@
     <section class="step">
       <div class="step-head"><span class="step-num">02</span><h2>Let’s schedule our January meeting</h2></div>
       <div class="step-body">
-        <p>Click every date that works for you. The 12th–15th and the 27th are already blacked out — I can’t make those work.</p>
+        <p>Click every date that works for you. Weekends, the 12th–15th and the 27th are blacked out. Then rank your picks below — best first.</p>
         <div class="cal">
           <div class="cal-title"><span>January 2027</span><small id="cal-count">0 dates selected</small></div>
           <div class="cal-grid" id="cal"></div>
           <div class="legend">
             <span><i class="l-on"></i>Works for me</span>
             <span><i class="l-off"></i>Blacked out</span>
-            <span>Small numbers = how many of the group can make it</span>
           </div>
+        </div>
+        <div class="rank" id="rank-zone">
+          <div class="rank-title">Your ranking</div>
+          <p class="rank-hint" id="rank-hint"></p>
+          <ol id="rank"></ol>
         </div>
       </div>
     </section>
@@ -275,11 +306,12 @@ const SHIFT = { am: ['Morning shift', '8:00am – 9:30am'], pm: ['Evening shift'
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const isOff = (d) => { const w = new Date(YEAR, MONTH, d).getDay(); return w === 0 || w === 6 || BLACKOUT.includes(d); };
 const iso = (d) => `${YEAR}-01-${String(d).padStart(2, '0')}`;
 
 let me = null;                 // { email, first }
 let state = { slots: {}, counts: {} };
-let picked = new Set();        // ISO dates
+let ranked = [];               // ISO dates, best first
 let slot = null;               // slot id | 'none' | null
 let mySlot = null;             // slot I hold on the server
 
@@ -325,15 +357,32 @@ function renderCal() {
   let h = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map((d) => `<div class="dow">${d}</div>`).join('');
   h += '<div></div>'.repeat(first);
   for (let d = 1; d <= n; d++) {
-    const k = iso(d), off = BLACKOUT.includes(d), on = picked.has(k);
+    const k = iso(d), off = isOff(d), on = ranked.includes(k);
     // Don't double-count my own unsaved click; counts come from saved answers only.
     const c = state.counts[k] || 0;
-    h += `<button type="button" class="day" data-date="${k}" aria-pressed="${on}" ${off ? 'disabled' : ''}
+    h += `<button type="button" class="day" data-date="${k}" aria-pressed="${on}" ${off ? 'disabled' : 'draggable="true"'}
             aria-label="January ${d}${off ? ', blacked out' : ''}"><span>${d}</span><small>${off || !c ? '' : c + ' in'}</small></button>`;
   }
   $('cal').innerHTML = h;
-  const s = picked.size;
+  const s = ranked.length;
   $('cal-count').textContent = `${s} date${s === 1 ? '' : 's'} selected`;
+  renderRank();
+}
+
+function renderRank() {
+  const n = ranked.length;
+  $('rank-hint').textContent = !n ? 'Click dates on the calendar, or drag them here.'
+    : n === 1 ? 'Pick a few more, then drag to put your best date first.'
+    : 'Drag to reorder — your best date goes at the top.';
+  $('rank').innerHTML = ranked.map((k, i) => {
+    const name = new Date(YEAR, MONTH, +k.slice(8)).toLocaleDateString('en-CA', { weekday: 'long', month: 'long', day: 'numeric' });
+    return `<li draggable="true" data-date="${k}">
+        <span class="pos">${i + 1}</span><span class="grip" aria-hidden="true">⋮⋮</span><span class="name">${name}</span>
+        <button type="button" data-move="-1" aria-label="Move ${name} up" ${i === 0 ? 'disabled' : ''}>↑</button>
+        <button type="button" data-move="1" aria-label="Move ${name} down" ${i === n - 1 ? 'disabled' : ''}>↓</button>
+        <button type="button" data-move="0" aria-label="Remove ${name}">×</button>
+      </li>`;
+  }).join('');
 }
 
 function slotBtn(s, shift) {
@@ -376,7 +425,64 @@ $('cal').addEventListener('click', (e) => {
   const b = e.target.closest('.day');
   if (!b || b.disabled) return;
   const k = b.dataset.date;
-  picked.has(k) ? picked.delete(k) : picked.add(k);
+  ranked.includes(k) ? ranked = ranked.filter((d) => d !== k) : ranked.push(k);
+  renderCal();
+});
+
+/* Ranking: arrow buttons (touch + keyboard) and drag and drop (from the calendar, or within the list) */
+$('rank').addEventListener('click', (e) => {
+  const b = e.target.closest('button[data-move]');
+  if (!b) return;
+  const k = b.closest('li').dataset.date, i = ranked.indexOf(k), m = +b.dataset.move;
+  ranked.splice(i, 1);
+  if (m) ranked.splice(i + m, 0, k);
+  renderCal();
+  const again = document.querySelector(`#rank li[data-date="${k}"] button[data-move="${m}"]:not(:disabled)`);
+  if (again) again.focus();
+});
+
+let dragDate = null;
+const clearMarks = () => document.querySelectorAll('#rank li').forEach((li) => li.classList.remove('before', 'after'));
+document.addEventListener('dragstart', (e) => {
+  const el = e.target.closest && e.target.closest('#rank li, .day[draggable]');
+  if (!el) return;
+  dragDate = el.dataset.date;
+  e.dataTransfer.effectAllowed = 'move';
+  e.dataTransfer.setData('text/plain', dragDate);
+  if (el.matches('li')) setTimeout(() => el.classList.add('dragging'), 0);
+});
+document.addEventListener('dragend', () => {
+  dragDate = null; clearMarks(); $('rank-zone').classList.remove('over');
+  document.querySelectorAll('#rank li.dragging').forEach((li) => li.classList.remove('dragging'));
+});
+// Where in the list would a drop at this pointer height land?
+function dropIndex(y) {
+  const items = [...document.querySelectorAll('#rank li')];
+  for (let i = 0; i < items.length; i++) {
+    const r = items[i].getBoundingClientRect();
+    if (y < r.top + r.height / 2) return { i, li: items[i], cls: 'before' };
+  }
+  return { i: items.length, li: items[items.length - 1], cls: 'after' };
+}
+$('rank-zone').addEventListener('dragover', (e) => {
+  if (!dragDate) return;
+  e.preventDefault(); e.dataTransfer.dropEffect = 'move';
+  $('rank-zone').classList.add('over');
+  clearMarks();
+  const t = dropIndex(e.clientY);
+  if (t.li) t.li.classList.add(t.cls);
+});
+$('rank-zone').addEventListener('dragleave', (e) => {
+  if (!$('rank-zone').contains(e.relatedTarget)) { $('rank-zone').classList.remove('over'); clearMarks(); }
+});
+$('rank-zone').addEventListener('drop', (e) => {
+  if (!dragDate) return;
+  e.preventDefault();
+  let { i } = dropIndex(e.clientY);
+  const from = ranked.indexOf(dragDate);
+  if (from !== -1) { ranked.splice(from, 1); if (from < i) i--; }
+  ranked.splice(i, 0, dragDate);
+  dragDate = null;
   renderCal();
 });
 
@@ -408,7 +514,7 @@ $('who').addEventListener('submit', async (e) => {
     me = { email, first };
     state = r.state || state;
     if (r.me) {
-      picked = new Set((r.me.dates || []).filter((d) => !BLACKOUT.includes(+d.slice(8))));
+      ranked = (r.me.dates || []).filter((d) => !isOff(+d.slice(8)));
       $('ooo').value = r.me.ooo || '';
       slot = mySlot = r.me.slot || null;
       if (mySlot === 'none') mySlot = null;
@@ -427,7 +533,7 @@ $('who').addEventListener('submit', async (e) => {
 // If they edit their e-mail after verifying, lock the rest again.
 $('email').addEventListener('input', () => {
   if (!me) return;
-  me = null; mySlot = null; slot = null; picked = new Set();
+  me = null; mySlot = null; slot = null; ranked = [];
   $('ooo').value = ''; $('done').style.display = 'none'; $('submit').textContent = 'Send my answers';
   $('rest').classList.add('locked'); $('rest').setAttribute('aria-disabled', 'true');
   say('who-msg', '');
@@ -440,7 +546,7 @@ $('submit').addEventListener('click', async () => {
   try {
     const r = await api('submit', {
       email: me.email, first: $('first').value.trim() || me.first,
-      dates: [...picked].sort(), ooo: $('ooo').value.trim(), slot,
+      dates: ranked.slice(), ooo: $('ooo').value.trim(), slot,
     });
     if (r.state) state = r.state;
     if (!r.ok) {
@@ -453,8 +559,8 @@ $('submit').addEventListener('click', async () => {
     say('submit-msg', '');
     $('done-h').textContent = `Thanks, ${me.first} — got it.`;
     $('done-p').textContent = slot === 'none'
-      ? 'Your January dates are saved. Catch you at dinner / our next meeting.'
-      : `Your January dates are saved and you’re booked for ${describe(slot)}. A calendar invite is on its way to ${me.email}.`;
+      ? 'Your January dates and ranking are saved. Catch you at dinner / our next meeting.'
+      : `Your January dates and ranking are saved and you’re booked for ${describe(slot)}. A calendar invite is on its way to ${me.email}.`;
     $('done').style.display = 'block';
     $('submit').textContent = 'Update my answers';
   } catch (err) {
