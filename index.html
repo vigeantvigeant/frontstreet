@@ -122,8 +122,18 @@
   .legend .l-on { background: var(--tan); }
   .legend .l-off { border-style: dashed; background: repeating-linear-gradient(135deg, transparent 0 3px, rgba(209,191,174,0.25) 3px 4px); }
 
+  /* Preference question */
+  .pref { max-width: 560px; margin-top: 30px; }
+  .pref-btns { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+  .choice {
+    background: var(--teal-lift); color: var(--cream); border: 1px solid var(--hair); border-radius: 4px;
+    padding: 11px 16px; font: inherit; font-size: 15px; cursor: pointer; transition: border-color .12s ease, background .12s ease;
+  }
+  .choice:hover { border-color: var(--tan); }
+  .choice[aria-pressed=true] { background: var(--tan); color: var(--teal); border-color: var(--tan); font-weight: 600; }
+
   /* Ranked list */
-  .rank { max-width: 560px; margin-top: 30px; padding: 18px; border: 1px dashed var(--hair); border-radius: 4px; transition: border-color .12s ease, background .12s ease; }
+  .rank { max-width: 560px; margin-top: 16px; padding: 18px; border: 1px dashed var(--hair); border-radius: 4px; transition: border-color .12s ease, background .12s ease; }
   .rank.over { border-color: var(--tan); background: rgba(209,191,174,0.05); }
   .rank-title { font-family: var(--serif); font-size: 24px; line-height: 1.1; }
   .rank-hint { font-size: 13.5px; color: var(--grey); margin: 4px 0 0; }
@@ -239,7 +249,7 @@
     <section class="step">
       <div class="step-head"><span class="step-num">02</span><h2>Let’s schedule our January meeting</h2></div>
       <div class="step-body">
-        <p>Click every date that works for you. Weekends, the 12th–15th and the 27th are blacked out. Then rank your picks below — best first.</p>
+        <p>Click every date that works for you. Weekends, the 12th–15th and the 27th are blacked out.</p>
         <div class="cal">
           <div class="cal-title"><span>January 2027</span><small id="cal-count">0 dates selected</small></div>
           <div class="cal-grid" id="cal"></div>
@@ -248,7 +258,14 @@
             <span><i class="l-off"></i>Blacked out</span>
           </div>
         </div>
-        <div class="rank" id="rank-zone">
+        <div class="pref">
+          <div class="rank-title">Do you have a preference among your dates?</div>
+          <div class="pref-btns" id="pref">
+            <button type="button" class="choice" data-pref="yes" aria-pressed="false">Yes — let me rank them</button>
+            <button type="button" class="choice" data-pref="no" aria-pressed="false">No — any of them work</button>
+          </div>
+        </div>
+        <div class="rank" id="rank-zone" hidden>
           <div class="rank-title">Your ranking</div>
           <p class="rank-hint" id="rank-hint"></p>
           <ol id="rank"></ol>
@@ -312,6 +329,7 @@ const iso = (d) => `${YEAR}-01-${String(d).padStart(2, '0')}`;
 let me = null;                 // { email, first }
 let state = { slots: {}, counts: {} };
 let ranked = [];               // ISO dates, best first
+let pref = null;               // true = wants to rank, false = no preference, null = not answered
 let slot = null;               // slot id | 'none' | null
 let mySlot = null;             // slot I hold on the server
 
@@ -343,7 +361,7 @@ function demo(action, p) {
   if (action === 'submit') {
     const holder = Object.keys(db).find((k) => k !== key && db[k].slot === p.slot && p.slot !== 'none');
     if (holder) return { ok: false, error: 'slot_taken', state: pub() };
-    db[key] = { first: p.first, dates: p.dates, ooo: p.ooo, slot: p.slot };
+    db[key] = { first: p.first, dates: p.dates, pref: p.pref, ooo: p.ooo, slot: p.slot };
     try { localStorage.setItem('hampton-demo', JSON.stringify(db)); } catch (e) {}
     return { ok: true, state: pub(), me: db[key] };
   }
@@ -371,6 +389,8 @@ function renderCal() {
 
 function renderRank() {
   const n = ranked.length;
+  $('rank-zone').hidden = pref !== true;
+  document.querySelectorAll('#pref .choice').forEach((b) => b.setAttribute('aria-pressed', pref === (b.dataset.pref === 'yes')));
   $('rank-hint').textContent = !n ? 'Click dates on the calendar, or drag them here.'
     : n === 1 ? 'Pick a few more, then drag to put your best date first.'
     : 'Drag to reorder — your best date goes at the top.';
@@ -427,6 +447,13 @@ $('cal').addEventListener('click', (e) => {
   const k = b.dataset.date;
   ranked.includes(k) ? ranked = ranked.filter((d) => d !== k) : ranked.push(k);
   renderCal();
+});
+
+$('pref').addEventListener('click', (e) => {
+  const b = e.target.closest('.choice');
+  if (!b) return;
+  pref = b.dataset.pref === 'yes';
+  renderRank();
 });
 
 /* Ranking: arrow buttons (touch + keyboard) and drag and drop (from the calendar, or within the list) */
@@ -515,6 +542,7 @@ $('who').addEventListener('submit', async (e) => {
     state = r.state || state;
     if (r.me) {
       ranked = (r.me.dates || []).filter((d) => !isOff(+d.slice(8)));
+      pref = r.me.pref === true;
       $('ooo').value = r.me.ooo || '';
       slot = mySlot = r.me.slot || null;
       if (mySlot === 'none') mySlot = null;
@@ -533,7 +561,7 @@ $('who').addEventListener('submit', async (e) => {
 // If they edit their e-mail after verifying, lock the rest again.
 $('email').addEventListener('input', () => {
   if (!me) return;
-  me = null; mySlot = null; slot = null; ranked = [];
+  me = null; mySlot = null; slot = null; ranked = []; pref = null;
   $('ooo').value = ''; $('done').style.display = 'none'; $('submit').textContent = 'Send my answers';
   $('rest').classList.add('locked'); $('rest').setAttribute('aria-disabled', 'true');
   say('who-msg', '');
@@ -546,7 +574,7 @@ $('submit').addEventListener('click', async () => {
   try {
     const r = await api('submit', {
       email: me.email, first: $('first').value.trim() || me.first,
-      dates: ranked.slice(), ooo: $('ooo').value.trim(), slot,
+      dates: pref === true ? ranked.slice() : ranked.slice().sort(), pref: pref === true, ooo: $('ooo').value.trim(), slot,
     });
     if (r.state) state = r.state;
     if (!r.ok) {
@@ -559,8 +587,8 @@ $('submit').addEventListener('click', async () => {
     say('submit-msg', '');
     $('done-h').textContent = `Thanks, ${me.first} — got it.`;
     $('done-p').textContent = slot === 'none'
-      ? 'Your January dates and ranking are saved. Catch you at dinner / our next meeting.'
-      : `Your January dates and ranking are saved and you’re booked for ${describe(slot)}. A calendar invite is on its way to ${me.email}.`;
+      ? 'Your January dates are saved. Catch you at dinner / our next meeting.'
+      : `Your January dates are saved and you’re booked for ${describe(slot)}. A calendar invite is on its way to ${me.email}.`;
     $('done').style.display = 'block';
     $('submit').textContent = 'Update my answers';
   } catch (err) {

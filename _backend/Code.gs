@@ -11,7 +11,11 @@
  *   2. Run `setup` once (authorise when prompted). It creates three tabs:
  *        Members   — column A: one member e-mail per row
  *        Config    — HOLD_EMAIL: the address that gets the "Hampton Commitment" hold
- *        Responses — filled in by the script (dates are listed in ranked order, best first)
+ *        Responses — filled in by the script. `ranked` = yes means the dates are in the
+ *                    member's order of preference, best first; no means no preference.
+ *
+ * When every address in Members has answered, the script e-mails a summary to the
+ * account that deployed it (once; it re-sends if someone new is added and answers).
  *   3. Fill in Members and Config.
  *   4. Deploy → New deployment → Web app. Execute as: Me. Access: Anyone.
  *   5. Paste the web-app URL into API_URL in index.html.
@@ -37,7 +41,7 @@ const SLOTS = {
 const HOURS = { am: ['08:00', '09:30'], pm: ['17:30', '19:00'] };
 
 // Responses columns
-const COLS = ['email', 'first', 'dates', 'ooo', 'slot', 'inviteEventId', 'holdEventId', 'updated'];
+const COLS = ['email', 'first', 'dates', 'ooo', 'slot', 'inviteEventId', 'holdEventId', 'updated', 'ranked'];
 
 function setup() {
   const ss = SpreadsheetApp.getActive();
@@ -51,6 +55,7 @@ function setup() {
   if (cfg.getLastRow() < 2) cfg.appendRow(['HOLD_EMAIL', '']);
   tab('Responses', COLS);
   CalendarApp.getDefaultCalendar(); // triggers the calendar permission prompt
+  MailApp.getRemainingDailyQuota(); // ...and the send-mail one, for the all-in summary
 }
 
 function doGet() { return json({ ok: true, state: publicState(readResponses()) }); }
@@ -71,7 +76,7 @@ function doPost(e) {
     const mine = rows.filter((r) => r.email === email)[0];
     return json({
       ok: true, state: publicState(rows),
-      me: mine ? { dates: mine.dates ? mine.dates.split(',') : [], ooo: mine.ooo, slot: mine.slot } : null,
+      me: mine ? { dates: mine.dates ? mine.dates.split(',') : [], pref: mine.pref, ooo: mine.ooo, slot: mine.slot } : null,
     });
   }
   if (action === 'submit') return json(submit(email, first, body));
@@ -87,6 +92,7 @@ function submit(email, first, body) {
     .filter((d) => { const w = new Date(d + 'T12:00:00Z').getUTCDay(); return w !== 0 && w !== 6; }) // no weekends
     .filter((d, i, a) => a.indexOf(d) === i); // kept in the order sent: the member's ranking, best first
   const ooo = clean(body.ooo, 600);
+  const pref = body.pref === true;
 
   const lock = LockService.getScriptLock();
   lock.waitLock(25000); // one booking at a time, so two people can't take the same slot
@@ -110,12 +116,14 @@ function submit(email, first, body) {
       }
     }
 
-    const record = [email, first, dates.join(','), ooo, slot, inviteId, holdId, new Date()];
+    const record = [email, first, dates.join(','), ooo, slot, inviteId, holdId, new Date(), pref ? 'yes' : 'no'];
     if (prev) sh.getRange(prev.row, 1, 1, COLS.length).setValues([record]);
     else sh.appendRow(record);
     SpreadsheetApp.flush();
 
-    return { ok: true, state: publicState(readResponses()), me: { dates: dates, ooo: ooo, slot: slot } };
+    const all = readResponses();
+    try { notifyIfEveryoneIn(all); } catch (err) { console.error(err); } // never fail a booking over the summary mail
+    return { ok: true, state: publicState(all), me: { dates: dates, pref: pref, ooo: ooo, slot: slot } };
   } finally {
     lock.releaseLock();
   }
@@ -152,6 +160,72 @@ function cancelEvent(id) {
   try { const ev = CalendarApp.getDefaultCalendar().getEventById(id); if (ev) ev.deleteEvent(); } catch (err) {}
 }
 
+/* ---------- "everyone's in" summary ---------- */
+
+function memberEmails() {
+  const sh = SpreadsheetApp.getActive().getSheetByName('Members');
+  const last = sh.getLastRow();
+  if (last < 2) return [];
+  return sh.getRange(2, 1, last - 1, 1).getValues().map((v) => String(v[0]).trim().toLowerCase()).filter(String);
+}
+
+/** E-mails the summary once every member has answered. Sent once per member list. */
+function notifyIfEveryoneIn(rows) {
+  const members = memberEmails();
+  const answered = rows.map((r) => r.email);
+  if (!members.length || members.some((m) => answered.indexOf(m) === -1)) return;
+  const props = PropertiesService.getScriptProperties();
+  const key = members.slice().sort().join(',');
+  if (props.getProperty('ALL_IN_SENT') === key) return;
+  MailApp.sendEmail(Session.getEffectiveUser().getEmail(), 'Hampton | Front Street — everyone has answered', buildSummary(rows, members));
+  props.setProperty('ALL_IN_SENT', key);
+}
+
+/** Run this by hand from the editor any time to get the current picture by e-mail. */
+function emailSummaryNow() {
+  MailApp.sendEmail(Session.getEffectiveUser().getEmail(), 'Hampton | Front Street — responses so far', buildSummary(readResponses(), memberEmails()));
+}
+
+function buildSummary(allRows, members) {
+  const rows = allRows.filter((r) => members.indexOf(r.email) !== -1);
+  const waiting = members.filter((m) => !rows.some((r) => r.email === m));
+  const pretty = (d) => Utilities.formatDate(new Date(d + 'T12:00:00Z'), 'UTC', 'EEE MMM d');
+
+  // Per date: who can make it, and a preference score (1st choice of n = n points ... last = 1).
+  const dates = {};
+  rows.forEach((r) => {
+    const list = r.dates ? r.dates.split(',') : [];
+    list.forEach((d, i) => {
+      if (!dates[d]) dates[d] = { who: [], score: 0 };
+      dates[d].who.push(r.first);
+      if (r.pref) dates[d].score += list.length - i;
+    });
+  });
+  const order = Object.keys(dates).sort((a, b) =>
+    dates[b].who.length - dates[a].who.length || dates[b].score - dates[a].score || (a < b ? -1 : 1));
+
+  const out = [];
+  out.push(rows.length + ' of ' + members.length + ' members have answered.');
+  if (waiting.length) out.push('Still waiting on: ' + waiting.join(', '));
+  out.push('', 'JANUARY DATES (most people first, then by ranked preference)');
+  if (!order.length) out.push('  No dates selected yet.');
+  order.forEach((d) => {
+    const x = dates[d];
+    const missing = rows.filter((r) => x.who.indexOf(r.first) === -1).map((r) => r.first);
+    out.push('  ' + pretty(d) + ' — ' + x.who.length + '/' + rows.length +
+      (x.who.length === rows.length && rows.length ? '  ** works for everyone **' : '  (not: ' + missing.join(', ') + ')'));
+  });
+  out.push('', 'EACH PERSON');
+  rows.forEach((r) => {
+    const list = (r.dates ? r.dates.split(',') : []).map(pretty);
+    out.push('  ' + r.first + ' <' + r.email + '>');
+    out.push('    Dates' + (r.pref ? ' (ranked, best first)' : ' (no preference)') + ': ' + (list.join(', ') || 'none'));
+    out.push('    OOO: ' + (r.ooo || '—'));
+    out.push('    Drinks/coffee: ' + (SLOTS[r.slot] ? SLOTS[r.slot].what + ', ' + pretty(SLOTS[r.slot].date) : 'none of the times work'));
+  });
+  return out.join('\n');
+}
+
 /* ---------- helpers ---------- */
 
 function readResponses() {
@@ -167,6 +241,7 @@ function readResponses() {
     slot: String(v[4]),
     inviteEventId: String(v[5]),
     holdEventId: String(v[6]),
+    pref: String(v[8]).trim().toLowerCase() === 'yes',
   })).filter((r) => r.email);
 }
 
