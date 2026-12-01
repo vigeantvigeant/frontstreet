@@ -274,7 +274,7 @@
     </section>
 
     <section class="step">
-      <div class="step-head"><span class="step-num">03</span><h2>Out of office</h2></div>
+      <div class="step-head"><span class="step-num">03</span><h2>Currently Scheduled Out of Office</h2></div>
       <div class="step-body">
         <p>Any dates you currently have scheduled as OOO or unavailable? If new ones pop up later, just write me at <a href="mailto:luke@shed.vc">luke@shed.vc</a> and they’ll get added to the blackout list.</p>
         <textarea id="ooo" maxlength="600" placeholder="e.g. Feb 14–21 (family trip), March 3, the week of April 12"></textarea>
@@ -329,7 +329,7 @@ const iso = (d) => `${YEAR}-01-${String(d).padStart(2, '0')}`;
 let me = null;                 // { email, first }
 let state = { slots: {}, counts: {} };
 let ranked = [];               // ISO dates, best first
-let pref = null;               // true = wants to rank, false = no preference, null = not answered
+let pref = false;              // true = wants to rank, false = no preference (the default)
 let slot = null;               // slot id | 'none' | null
 let mySlot = null;             // slot I hold on the server
 
@@ -561,7 +561,7 @@ $('who').addEventListener('submit', async (e) => {
 // If they edit their e-mail after verifying, lock the rest again.
 $('email').addEventListener('input', () => {
   if (!me) return;
-  me = null; mySlot = null; slot = null; ranked = []; pref = null;
+  me = null; mySlot = null; slot = null; ranked = []; pref = false;
   $('ooo').value = ''; $('done').style.display = 'none'; $('submit').textContent = 'Send my answers';
   $('rest').classList.add('locked'); $('rest').setAttribute('aria-disabled', 'true');
   say('who-msg', '');
