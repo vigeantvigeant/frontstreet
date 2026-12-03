@@ -14,6 +14,7 @@
  *        Responses — filled in by the script. `ranked` = yes means the dates are in the
  *                    member's order of preference, best first; no means no preference.
  *                    `startOk` = confirmed a 10:30am start; `host`/`hostWhere` = hosting offer.
+ *                    `later` = the February and March 2027 dates that work.
  *
  * When every address in Members has answered, the script e-mails a summary to the
  * account that deployed it (once; it re-sends if someone new is added and answers).
@@ -27,6 +28,9 @@
 const TZ = 'America/Toronto';
 const BLACKOUT = [12, 13, 14, 15, 27]; // January 2027 (weekends are blocked too)
 const HOLD_TITLE = 'Hampton Commitment';
+// February / March 2027 dates that are blocked (weekends are blocked too).
+const LATER_BLACKOUT = ['2027-02-23', '2027-03-30'].concat(
+  [10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23].map((d) => '2027-03-' + d));
 
 const SLOTS = {
   'dec14-pm': { date: '2026-12-14', shift: 'pm', what: 'Cocktails at Sammarco',         venue: 'Sammarco, 4 Front St E, Toronto, ON' },
@@ -41,7 +45,7 @@ const SLOTS = {
 const HOURS = { am: ['08:00', '09:30'], pm: ['17:30', '19:00'] };
 
 // Responses columns
-const COLS = ['email', 'first', 'dates', 'ooo', 'slot', 'inviteEventId', 'holdEventId', 'updated', 'ranked', 'startOk', 'host', 'hostWhere'];
+const COLS = ['email', 'first', 'dates', 'ooo', 'slot', 'inviteEventId', 'holdEventId', 'updated', 'ranked', 'startOk', 'host', 'hostWhere', 'later'];
 
 function setup() {
   const ss = SpreadsheetApp.getActive();
@@ -76,7 +80,8 @@ function doPost(e) {
     const mine = rows.filter((r) => r.email === email)[0];
     return json({
       ok: true, state: publicState(rows),
-      me: mine ? { dates: mine.dates ? mine.dates.split(',') : [], pref: mine.pref, startOk: mine.startOk, host: mine.host, hostWhere: mine.hostWhere, ooo: mine.ooo, slot: mine.slot } : null,
+      me: mine ? { dates: mine.dates ? mine.dates.split(',') : [], pref: mine.pref, startOk: mine.startOk, host: mine.host, hostWhere: mine.hostWhere,
+        later: mine.later ? mine.later.split(',') : [], ooo: mine.ooo, slot: mine.slot } : null,
     });
   }
   if (action === 'submit') return json(submit(email, first, body));
@@ -91,6 +96,13 @@ function submit(email, first, body) {
     .filter((d) => /^2027-01-(0[1-9]|[12]\d|3[01])$/.test(d) && BLACKOUT.indexOf(Number(d.slice(8))) === -1)
     .filter((d) => { const w = new Date(d + 'T12:00:00Z').getUTCDay(); return w !== 0 && w !== 6; }) // no weekends
     .filter((d, i, a) => a.indexOf(d) === i); // kept in the order sent: the member's ranking, best first
+  // February / March 2027: real dates only, weekdays only, no duplicates.
+  const later = (Array.isArray(body.later) ? body.later : [])
+    .map(String)
+    .filter((d) => /^2027-0[23]-(0[1-9]|[12]\d|3[01])$/.test(d) && LATER_BLACKOUT.indexOf(d) === -1)
+    .filter((d) => { const x = new Date(d + 'T12:00:00Z'); return x.toISOString().slice(0, 10) === d && x.getUTCDay() !== 0 && x.getUTCDay() !== 6; })
+    .filter((d, i, a) => a.indexOf(d) === i)
+    .sort();
   const ooo = clean(body.ooo, 600);
   const pref = body.pref === true;
   const startOk = body.startOk === true; // confirmed a 10:30am start works on the selected dates
@@ -120,14 +132,14 @@ function submit(email, first, body) {
     }
 
     const record = [email, first, dates.join(','), ooo, slot, inviteId, holdId, new Date(), pref ? 'yes' : 'no',
-      startOk ? 'yes' : 'no', host ? 'yes' : 'no', hostWhere];
+      startOk ? 'yes' : 'no', host ? 'yes' : 'no', hostWhere, later.join(',')];
     if (prev) sh.getRange(prev.row, 1, 1, COLS.length).setValues([record]);
     else sh.appendRow(record);
     SpreadsheetApp.flush();
 
     const all = readResponses();
     try { notifyIfEveryoneIn(all); } catch (err) { console.error(err); } // never fail a booking over the summary mail
-    return { ok: true, state: publicState(all), me: { dates: dates, pref: pref, startOk: startOk, host: host, hostWhere: hostWhere, ooo: ooo, slot: slot } };
+    return { ok: true, state: publicState(all), me: { dates: dates, pref: pref, startOk: startOk, host: host, hostWhere: hostWhere, later: later, ooo: ooo, slot: slot } };
   } finally {
     lock.releaseLock();
   }
@@ -219,6 +231,19 @@ function buildSummary(allRows, members) {
     out.push('  ' + pretty(d) + ' — ' + x.who.length + '/' + rows.length +
       (x.who.length === rows.length && rows.length ? '  ** works for everyone **' : '  (not: ' + missing.join(', ') + ')'));
   });
+  [['2027-02', 'FEBRUARY DATES'], ['2027-03', 'MARCH DATES']].forEach((mm) => {
+    const tally = {};
+    rows.forEach((r) => (r.later ? r.later.split(',') : []).filter((d) => d.indexOf(mm[0]) === 0)
+      .forEach((d) => { (tally[d] = tally[d] || []).push(r.first); }));
+    const ds = Object.keys(tally).sort((a, b) => tally[b].length - tally[a].length || (a < b ? -1 : 1));
+    out.push('', mm[1] + ' (most people first)');
+    if (!ds.length) out.push('  No dates selected yet.');
+    ds.forEach((d) => {
+      const missing = rows.filter((r) => tally[d].indexOf(r.first) === -1).map((r) => r.first);
+      out.push('  ' + pretty(d) + ' — ' + tally[d].length + '/' + rows.length +
+        (tally[d].length === rows.length ? '  ** works for everyone **' : '  (not: ' + missing.join(', ') + ')'));
+    });
+  });
   const hosts = rows.filter((r) => r.host);
   out.push('', 'WILLING TO HOST');
   if (!hosts.length) out.push('  Nobody yet.');
@@ -229,6 +254,7 @@ function buildSummary(allRows, members) {
     out.push('  ' + r.first + ' <' + r.email + '>');
     out.push('    Dates' + (r.pref ? ' (ranked, best first)' : ' (no preference)') + ': ' + (list.join(', ') || 'none'));
     if (list.length) out.push('    10:30am start confirmed: ' + (r.startOk ? 'yes' : 'NO'));
+    out.push('    Feb/Mar dates: ' + ((r.later ? r.later.split(',') : []).map(pretty).join(', ') || 'none yet'));
     out.push('    Hosting: ' + (r.host ? 'yes' + (r.hostWhere ? ' — ' + r.hostWhere : '') : 'no'));
     out.push('    OOO: ' + (r.ooo || '—'));
     out.push('    Drinks/coffee: ' + (SLOTS[r.slot] ? SLOTS[r.slot].what + ', ' + pretty(SLOTS[r.slot].date) : 'none of the times work'));
@@ -255,6 +281,7 @@ function readResponses() {
     startOk: String(v[9]).trim().toLowerCase() === 'yes',
     host: String(v[10]).trim().toLowerCase() === 'yes',
     hostWhere: String(v[11]),
+    later: String(v[12] == null ? '' : v[12]),
   })).filter((r) => r.email);
 }
 
@@ -263,7 +290,9 @@ function publicState(rows) {
   const state = { slots: {}, counts: {} };
   rows.forEach((r) => {
     if (SLOTS[r.slot]) state.slots[r.slot] = r.first;
-    if (r.dates) r.dates.split(',').forEach((d) => { state.counts[d] = (state.counts[d] || 0) + 1; });
+    [r.dates, r.later].forEach((list) => {
+      if (list) list.split(',').forEach((d) => { state.counts[d] = (state.counts[d] || 0) + 1; });
+    });
   });
   return state;
 }
