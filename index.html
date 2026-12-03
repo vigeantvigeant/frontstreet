@@ -656,6 +656,19 @@ const ERR = {
   bad_input: 'Please check your e-mail and first name.',
 };
 
+// Start checking the e-mail in the background as soon as it looks complete, so "Continue" rarely waits.
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+let pre = { email: '', promise: null }, preTimer = null;
+function prefetch() {
+  const email = $('email').value.trim().toLowerCase();
+  if (!EMAIL_RE.test(email) || pre.email === email) return;
+  const promise = api('verify', { email, first: $('first').value.trim() || '-' });
+  pre = { email, promise };
+  Promise.resolve(promise).catch(() => { if (pre.promise === promise) pre = { email: '', promise: null }; });
+}
+$('email').addEventListener('blur', prefetch);
+$('email').addEventListener('input', () => { clearTimeout(preTimer); preTimer = setTimeout(prefetch, 600); });
+
 $('who').addEventListener('submit', async (e) => {
   e.preventDefault();
   const email = $('email').value.trim().toLowerCase();
@@ -664,7 +677,9 @@ $('who').addEventListener('submit', async (e) => {
   if (!first) return say('who-msg', 'Please enter your first name.', 'err');
   $('who-btn').disabled = true; say('who-msg', 'Checking…');
   try {
-    const r = await api('verify', { email, first });
+    prefetch();
+    const r = await (pre.email === email && pre.promise ? pre.promise : api('verify', { email, first }));
+    pre = { email: '', promise: null }; // one use: a later Continue fetches fresh answers
     if (!r.ok) return say('who-msg', ERR[r.error] || 'Something went wrong. Please try again.', 'err');
     me = { email, first };
     state = r.state || state;
@@ -708,21 +723,16 @@ $('submit').addEventListener('click', async () => {
     return say('submit-msg', 'Please confirm that a 10:30am start works on the dates you selected (step 02).', 'err');
   }
   if (!slot) return say('submit-msg', 'Please pick a drinks/coffee time — or “None of these work for me”.', 'err');
-  $('submit').disabled = true; say('submit-msg', 'Checking that time is still free…');
+  // Is the time still free? Check what we already know (refreshed in the background) without another
+  // round trip; the server makes the final, authoritative check as part of the same request below.
+  const taken = () => {
+    const who = state.slots[slot];
+    slot = mySlot; render();
+    say('submit-msg', `${who || 'Someone'} just booked that time — please pick another, then send again.`, 'err');
+  };
+  if (slot !== 'none' && state.slots[slot] && slot !== mySlot) return taken();
+  $('submit').disabled = true; say('submit-msg', 'Sending… this takes a few seconds.');
   try {
-    // Look again before sending: has someone taken this time since the page loaded?
-    if (slot !== 'none') {
-      const now = await api('state');
-      if (now.ok) {
-        state = now.state;
-        if (state.slots[slot] && slot !== mySlot) {
-          const who = state.slots[slot];
-          slot = mySlot; render();
-          return say('submit-msg', `${who} just booked that time — please pick another, then send again.`, 'err');
-        }
-      }
-    }
-    say('submit-msg', 'Sending…');
     const r = await api('submit', {
       email: me.email, first: $('first').value.trim() || me.first,
       dates: pref === true ? ranked.slice() : ranked.slice().sort(), pref: pref === true, startOk: $('start-ok').checked,
@@ -731,7 +741,7 @@ $('submit').addEventListener('click', async () => {
     });
     if (r.state) state = r.state;
     if (!r.ok) {
-      if (r.error === 'slot_taken') slot = mySlot;
+      if (r.error === 'slot_taken') return taken();
       render();
       return say('submit-msg', ERR[r.error] || 'Something went wrong. Please try again.', 'err');
     }
