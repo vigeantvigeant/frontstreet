@@ -709,7 +709,12 @@ function readResponses() {
 
 /** Only what the whole group may see: what is booked, first names on booked slots, per-date tallies. */
 function publicState(rows) {
-  const state = { slots: {}, counts: {}, events: [] };
+  // `answered` = how many people have picked at least one date in each month, so the form can
+  // show which dates work for everyone so far. Members only, like the dashboard numbers.
+  const state = { slots: {}, counts: {}, events: [], answered: {} };
+  const members = memberEmails();
+  rows = rows.filter((r) => members.indexOf(r.email) !== -1);
+  MONTHS.forEach((m) => { state.answered[m[0]] = rows.filter((r) => split_(r.later).some((d) => d.indexOf(m[0]) === 0)).length; });
   rows.forEach((r) => {
     if (SLOTS[r.slot]) state.slots[r.slot] = r.first;
     [r.dates, r.later].forEach((list) => {

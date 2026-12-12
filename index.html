@@ -133,6 +133,25 @@
   .legend .l-on { background: var(--tan); }
   .legend .l-off { border-style: dashed; background: repeating-linear-gradient(135deg, transparent 0 3px, rgba(209,191,174,0.25) 3px 4px); }
 
+  /* Dates that matter most, from what the group has answered so far */
+  .day.star { border-color: var(--tan); box-shadow: inset 0 0 0 1px var(--tan); }
+  .day.star small { color: var(--tan); font-weight: 600; }
+  .day.near { border-color: var(--tan-deep); }
+  .day[aria-pressed=true].star small { color: rgba(3,37,40,0.8); }
+  .day.pulse { animation: pulse 1.1s ease-in-out 4; }
+  @keyframes pulse { 50% { box-shadow: 0 0 0 5px rgba(209,191,174,0.55); } }
+  @media (prefers-reduced-motion: reduce) { .day.pulse { animation: none; box-shadow: 0 0 0 4px rgba(209,191,174,0.55); } }
+  .cal-hint { font-size: 13.5px; color: rgba(241,242,239,0.78); margin: -4px 0 12px; min-height: 42px; }
+  .cal-hint b { color: var(--tan); font-weight: 600; }
+  .legend .l-star { background: var(--teal-lift); border-color: var(--tan); box-shadow: inset 0 0 0 1px var(--tan); }
+  .streak { display: none; margin: 0 0 26px; padding: 24px; border: 1px solid #f0a58f; border-radius: 4px; background: var(--teal-deep); max-width: 760px; }
+  .streak h3 { font-family: var(--serif); font-weight: 500; font-size: 28px; line-height: 1.15; margin-bottom: 8px; }
+  .streak p { color: rgba(241,242,239,0.82); margin-bottom: 8px; }
+  .streak ul { margin: 6px 0 14px 20px; } .streak li { margin-bottom: 6px; } .streak li b { color: var(--tan); }
+  .streak .acts { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 16px; }
+  .btn.ghost { background: transparent; color: var(--tan); border: 1px solid var(--hair); font-weight: 500; }
+  @media (hover: hover) { .btn.ghost:hover { background: transparent; border-color: var(--tan); } }
+
   /* Preference question */
   .pref { max-width: 560px; margin-top: 30px; }
   .pref-btns { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
@@ -310,12 +329,13 @@
     <section class="step">
       <div class="step-head"><span class="step-num">02</span><h2>February to June</h2></div>
       <div class="step-body">
-        <p>Click every date that works for you in each month — the more you can offer, the easier it is to land one that works for everyone. Weekends are blacked out, along with February 23rd, March 10th–23rd and March 30th.</p>
+        <p>Click every date that works for you in each month. We’re trying to land everyone on a single day, so the starred dates matter most: they already work for everyone who has answered. Weekends are blacked out, along with February 23rd, March 10th–23rd and March 30th.</p>
         <div class="months" id="later"></div>
         <div class="legend">
           <span><i class="l-on"></i>Works for me</span>
+          <span><i class="l-star"></i>★ Works for everyone who has answered so far</span>
           <span><i class="l-off"></i>Blacked out</span>
-          <span>“3 in” = three of the group can make that date so far</span>
+          <span>“3/5” = three of the five who have answered can make it</span>
         </div>
       </div>
     </section>
@@ -357,6 +377,16 @@
 
     <div class="submit-row">
       <div class="done" id="done" role="status"><h3 id="done-h"></h3><p id="done-p"></p></div>
+      <div class="streak" id="streak" role="alert">
+        <h3>Are you sure you can’t make any of these work?</h3>
+        <p id="streak-p"></p>
+        <ul id="streak-list"></ul>
+        <p>Even one of them keeps a date alive for the whole group.</p>
+        <div class="acts">
+          <button class="btn" id="streak-show" type="button">Show me those dates</button>
+          <button class="btn ghost" id="streak-send" type="button">Send my answers anyway</button>
+        </div>
+      </div>
       <button class="btn big" id="submit" type="button">Send my answers</button>
       <div class="msg" id="submit-msg" role="status"></div>
     </div>
@@ -407,6 +437,30 @@ const LATER = [[2027, 1, 'February 2027'], [2027, 2, 'March 2027'], [2027, 3, 'A
 const LATER_OFF = new Set(['2027-02-23', '2027-03-30']);
 for (let d = 10; d <= 23; d++) LATER_OFF.add('2027-03-' + d);
 let later = new Set();         // ISO dates picked in February – June
+let saved = new Set();         // my dates as the server has them (so I'm not counted among "the others")
+let pulse = new Set();         // dates to flash after the "are you sure?" prompt
+const acked = new Set();       // months where they saw the prompt and chose to send anyway
+
+// What everyone else has answered for one month ('2027-02'): how many answered, how many can
+// make each date, the dates that work for all of them, and failing that the closest ones.
+function others(mk) {
+  const mine = [...saved].some((d) => d.startsWith(mk)) ? 1 : 0;
+  const n = Math.max(0, ((state.answered || {})[mk] || 0) - mine);
+  const count = (k) => Math.max(0, (state.counts[k] || 0) - (saved.has(k) ? 1 : 0));
+  const keys = Object.keys(state.counts).filter((k) => k.startsWith(mk) && count(k) > 0 && !LATER_OFF.has(k)).sort();
+  const viable = n ? keys.filter((k) => count(k) >= n) : [];
+  const top = keys.reduce((m, k) => Math.max(m, count(k)), 0);
+  return { n, count, viable, near: n && !viable.length ? keys.filter((k) => count(k) === top) : [], top };
+}
+const nice = (k) => new Date(k + 'T12:00:00').toLocaleDateString('en-CA', { weekday: 'short', month: 'short', day: 'numeric' });
+// Months where the group has a date that works for everyone, and my picks would end that.
+function brokenStreaks() {
+  return LATER.map(([y, m, title]) => {
+    const mk = `${y}-${String(m + 1).padStart(2, '0')}`, o = others(mk);
+    const picks = [...later].filter((d) => d.startsWith(mk));
+    return picks.length && o.viable.length && !acked.has(mk) && !picks.some((d) => o.viable.includes(d)) ? { mk, month: title.split(' ')[0], n: o.n, viable: o.viable } : null;
+  }).filter(Boolean);
+}
 let host = null;               // true / false / null = not answered
 let pref = false;              // true = wants to rank, false = no preference (the default)
 let slot = null;               // slot id | 'none' | null
@@ -427,7 +481,8 @@ function demo(action, p) {
   let db = {};
   try { db = JSON.parse(localStorage.getItem('hampton-demo') || '{}'); } catch (e) {}
   const pub = () => {
-    const s = { slots: {}, counts: {}, events: BOOKED };
+    const s = { slots: {}, counts: {}, events: BOOKED, answered: {} };
+    LATER.forEach(([y, m]) => { const mk = `${y}-${String(m + 1).padStart(2, '0')}`; s.answered[mk] = Object.values(db).filter((r) => (r.later || []).some((d) => d.startsWith(mk))).length; });
     Object.values(db).forEach((r) => {
       if (r.slot && r.slot !== 'none') s.slots[r.slot] = r.first;
       (r.dates || []).concat(r.later || []).forEach((d) => { s.counts[d] = (s.counts[d] || 0) + 1; });
@@ -438,7 +493,7 @@ function demo(action, p) {
   if (action === 'state') return { ok: true, state: pub() };
   if (action === 'verify') return { ok: true, state: pub(), me: db[key] || null };
   if (action === 'submit') {
-    const holder = Object.keys(db).find((k) => k !== key && db[k].slot === p.slot && p.slot !== 'none');
+    const holder = p.slot && p.slot !== 'none' && Object.keys(db).find((k) => k !== key && db[k].slot === p.slot);
     if (holder) return { ok: false, error: 'slot_taken', state: pub() };
     db[key] = Object.assign({ slot: 'none' }, db[key], p, { first: p.first }); // fields not sent are kept, as on the server
     delete db[key].email;
@@ -523,16 +578,22 @@ function renderLater() {
     const first = new Date(y, m, 1).getDay(), n = new Date(y, m + 1, 0).getDate();
     const pre = `${y}-${String(m + 1).padStart(2, '0')}-`;
     const month = title.split(' ')[0];
+    const o = me ? others(pre.slice(0, 7)) : { n: 0, viable: [], near: [], count: () => 0 };
     let cells = '<div></div>'.repeat(first), picked = 0;
     for (let d = 1; d <= n; d++) {
       const k = pre + String(d).padStart(2, '0'), w = new Date(y, m, d).getDay();
-      const off = w === 0 || w === 6 || LATER_OFF.has(k), on = later.has(k), c = state.counts[k] || 0;
+      const off = w === 0 || w === 6 || LATER_OFF.has(k), on = later.has(k), c = o.count(k);
+      const star = !off && o.viable.includes(k), near = !off && o.near.includes(k);
       if (on) picked++;
-      cells += `<button type="button" class="day" data-date="${k}" aria-pressed="${on}" ${off ? 'disabled' : ''}
-          aria-label="${month} ${d}${off ? ', blacked out' : ''}"><span>${d}</span><small>${off || !c ? '' : c + ' in'}</small></button>`;
+      cells += `<button type="button" class="day${star ? ' star' : near ? ' near' : ''}${pulse.has(k) ? ' pulse' : ''}" data-date="${k}" aria-pressed="${on}" ${off ? 'disabled' : ''}
+          aria-label="${month} ${d}${off ? ', blacked out' : star ? ', works for everyone who has answered so far' : o.n ? `, ${c} of ${o.n} can make it` : ''}"><span>${d}</span><small>${off || !o.n || !c ? '' : (star ? '★ ' : '') + c + '/' + o.n}</small></button>`;
     }
+    const hint = !me ? '' : !o.n ? 'Nobody else has answered for this month yet — pick everything you can do.'
+      : o.viable.length ? `<b>★ ${o.viable.length === 1 ? 'One date works' : o.viable.length + ' dates work'} for all ${o.n} who have answered.</b> Please pick ${o.viable.length === 1 ? 'it' : 'as many of them as you can'}.`
+      : `No single date works for all ${o.n} who have answered yet. Closest: <b>${o.near.slice(0, 3).map(nice).join(', ')}</b> (${o.top} of ${o.n}).`;
     return `<div class="cal">
         <div class="cal-title"><span>${title}</span><small>${picked} date${picked === 1 ? '' : 's'} selected</small></div>
+        <div class="cal-hint">${hint}</div>
         <div class="cal-grid">${dows}${cells}</div>
       </div>`;
   }).join('');
@@ -572,6 +633,7 @@ $('later').addEventListener('click', (e) => {
   if (!b || b.disabled) return;
   const k = b.dataset.date;
   later.has(k) ? later.delete(k) : later.add(k);
+  pulse.clear(); acked.delete(k.slice(0, 7)); $('streak').style.display = 'none'; // changing a month's dates re-arms its prompt
   renderLater();
 });
 
@@ -723,6 +785,7 @@ $('who').addEventListener('submit', async (e) => {
     if (r.me) {
       ranked = (r.me.dates || []).filter((d) => !isOff(+d.slice(8)));
       later = new Set((r.me.later || []).filter((d) => !LATER_OFF.has(d)));
+      saved = new Set(r.me.later || []);
       pref = r.me.pref === true;
       $('start-ok').checked = r.me.startOk === true;
       host = r.me.host === true ? true : r.me.host === false ? false : null;
@@ -746,6 +809,7 @@ $('who').addEventListener('submit', async (e) => {
 $('email').addEventListener('input', () => {
   if (!me) return;
   me = null; mySlot = null; slot = null; ranked = []; pref = false; host = null; later = new Set();
+  saved = new Set(); pulse.clear(); acked.clear(); $('streak').style.display = 'none';
   $('start-ok').checked = false; $('host-where').value = '';
   $('ooo').value = ''; $('done').style.display = 'none'; $('submit').textContent = 'Send my answers';
   $('rest').classList.add('locked'); $('rest').setAttribute('aria-disabled', 'true');
@@ -768,6 +832,20 @@ $('submit').addEventListener('click', async () => {
     say('submit-msg', `${who || 'Someone'} just booked that time — please pick another, then send again.`, 'err');
   };
   if (ONE_ON_ONE && slot !== 'none' && state.slots[slot] && slot !== mySlot) return taken();
+  // Would these answers leave a month with no date that works for everyone? Ask once before sending.
+  const broken = brokenStreaks();
+  if (broken.length) {
+    $('streak-p').textContent = broken.length === 1
+      ? `Right now ${broken[0].month} has ${broken[0].viable.length === 1 ? 'a date' : 'dates'} that work${broken[0].viable.length === 1 ? 's' : ''} for everyone who has answered. With the dates you picked, it would have none.`
+      : 'Right now these months have dates that work for everyone who has answered. With the dates you picked, they would have none.';
+    $('streak-list').innerHTML = broken.map((b) => `<li>${b.month} — works for all ${b.n} so far: <b>${b.viable.map(nice).join(', ')}</b></li>`).join('');
+    pulse = new Set(broken.flatMap((b) => b.viable));
+    renderLater();
+    $('streak').style.display = 'block'; $('done').style.display = 'none'; say('submit-msg', '');
+    $('streak').scrollIntoView({ block: 'center' });
+    return;
+  }
+  $('streak').style.display = 'none'; pulse.clear();
   $('submit').disabled = true; say('submit-msg', 'Sending… this takes a few seconds.');
   try {
     // Answers for a closed section are not sent, so the server keeps what it already has for them.
@@ -784,6 +862,7 @@ $('submit').addEventListener('click', async () => {
       return say('submit-msg', ERR[r.error] || 'Something went wrong. Please try again.', 'err');
     }
     if (ONE_ON_ONE) mySlot = slot === 'none' ? null : slot;
+    saved = new Set((r.me && r.me.later) || [...later]);
     render();
     say('submit-msg', '');
     $('done-h').textContent = `Thanks, ${me.first} — got it.`;
@@ -798,6 +877,12 @@ $('submit').addEventListener('click', async () => {
     say('submit-msg', 'Couldn’t reach the server. Please try again in a moment.', 'err');
   } finally { $('submit').disabled = false; }
 });
+
+$('streak-show').addEventListener('click', () => {
+  const first = document.querySelector('#later .day.pulse');
+  if (first) first.closest('.cal').scrollIntoView({ block: 'center' });
+});
+$('streak-send').addEventListener('click', () => { brokenStreaks().forEach((b) => acked.add(b.mk)); $('submit').click(); });
 
 /* ---------- Boot ---------- */
 async function refresh() {
