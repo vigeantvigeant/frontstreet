@@ -62,6 +62,15 @@
   h1 em { color: var(--tan); font-weight: 400; }
   .lede { max-width: 620px; color: rgba(241,242,239,0.78); font-size: 17px; }
 
+  .booked { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-top: 34px; max-width: 860px; }
+  .bk { border: 1px solid var(--tan-deep); border-radius: 4px; background: var(--teal-deep); padding: 20px 22px; }
+  .bk .tag { font-size: 11px; font-weight: 600; letter-spacing: 0.16em; text-transform: uppercase; color: var(--teal); background: var(--tan); border-radius: 3px; padding: 3px 8px; display: inline-block; }
+  .bk .mo { font-size: 12px; font-weight: 600; letter-spacing: 0.16em; text-transform: uppercase; color: var(--tan-deep); margin-left: 10px; }
+  .bk b { display: block; font-family: var(--serif); font-weight: 500; font-size: 28px; line-height: 1.15; margin: 12px 0 4px; }
+  .bk .t { color: var(--tan); font-size: 15px; }
+  .bk .w { color: rgba(241,242,239,0.78); font-size: 14.5px; margin-top: 6px; }
+  @media (max-width: 640px) { .booked { grid-template-columns: 1fr; } }
+
   section.step { border-top: 1px solid var(--hair); padding: 44px 0; }
   .step-head { display: flex; gap: 20px; align-items: baseline; margin-bottom: 8px; }
   .step-num { font-family: var(--serif); font-size: 22px; color: var(--tan-deep); font-style: italic; min-width: 34px; }
@@ -246,8 +255,9 @@
 <main class="wrap">
   <div class="hero">
     <div class="eyebrow">Forum scheduling</div>
-    <h1>Let’s get January <em>on the calendar.</em></h1>
-    <p class="lede">A few quick things: the January, February and March dates that work for you, whether you’d host, anything you already know you’re out for, and a drink or a coffee with me before our first Forum meeting.</p>
+    <h1>Let’s get the next five months <em>on the calendar.</em></h1>
+    <p class="lede">December and January are booked. Next up: the dates that work for you in February, March, April, May and June, whether you’d host, and anything you already know you’re out for.</p>
+    <div class="booked" id="booked" aria-label="Booked meetings"></div>
   </div>
 
   <section class="step" id="step-you">
@@ -264,8 +274,9 @@
   </section>
 
   <div id="rest" class="locked" aria-disabled="true">
-    <section class="step">
-      <div class="step-head"><span class="step-num">02</span><h2>Let’s schedule our January meeting</h2></div>
+    <!-- January poll: closed (the meeting is booked). Preserved; set JANUARY_OPEN = true to bring it back. -->
+    <section class="step" id="step-jan" hidden>
+      <div class="step-head"><span class="step-num">—</span><h2>Let’s schedule our January meeting</h2></div>
       <div class="step-body">
         <p>Click every date that works for you. Weekends, the 12th–15th and the 27th are blacked out.</p>
         <div class="cal">
@@ -297,9 +308,22 @@
     </section>
 
     <section class="step">
+      <div class="step-head"><span class="step-num">02</span><h2>February to June</h2></div>
+      <div class="step-body">
+        <p>Click every date that works for you in each month — the more you can offer, the easier it is to land one that works for everyone. Weekends are blacked out, along with February 23rd, March 10th–23rd and March 30th.</p>
+        <div class="months" id="later"></div>
+        <div class="legend">
+          <span><i class="l-on"></i>Works for me</span>
+          <span><i class="l-off"></i>Blacked out</span>
+          <span>“3 in” = three of the group can make that date so far</span>
+        </div>
+      </div>
+    </section>
+
+    <section class="step">
       <div class="step-head"><span class="step-num">03</span><h2>Hosting</h2></div>
       <div class="step-body">
-        <div class="rank-title">I would be interested in hosting the forum meeting</div>
+        <div class="rank-title">I would be interested in hosting a forum meeting</div>
         <div class="pref-btns" id="host">
           <button type="button" class="choice" data-host="yes" aria-pressed="false">Yes</button>
           <button type="button" class="choice" data-host="no" aria-pressed="false">No</button>
@@ -313,11 +337,12 @@
       <div class="step-head"><span class="step-num">04</span><h2>Currently Scheduled Out of Office</h2></div>
       <div class="step-body">
         <p>Any dates you currently have scheduled as OOO or unavailable? If new ones pop up later, just write me at <a href="mailto:luke@shed.vc">luke@shed.vc</a> and they’ll get added to the blackout list.</p>
-        <textarea id="ooo" maxlength="600" placeholder="e.g. Feb 14–21 (family trip), March 3, the week of April 12"></textarea>
+        <textarea id="ooo" maxlength="600" placeholder="e.g. Feb 14–21 (family trip), April 3, the week of May 10"></textarea>
       </div>
     </section>
 
-    <section class="step">
+    <!-- One-on-one drinks / coffee booking: taken down but preserved. Set ONE_ON_ONE = true to bring it back. -->
+    <section class="step" id="step-1on1" hidden>
       <div class="step-head"><span class="step-num">05</span><h2>Drinks or coffee, on me</h2></div>
       <div class="step-body">
         <p>I’d love the opportunity to buy you 1-to-many drinks or coffees before our first Forum meeting. Pick one time that works — once it’s taken, it’s booked.</p>
@@ -327,15 +352,6 @@
           <span class="when">Catch you at dinner / our next meeting.</span>
           <span class="status"></span>
         </button>
-      </div>
-    </section>
-
-    <section class="step">
-      <div class="step-head"><span class="step-num">06</span><h2>February and March</h2></div>
-      <div class="step-body">
-        <div class="eyebrow" style="margin-bottom:12px">Updated section · at Hampton’s request</div>
-        <p>Click every date that works for you in each month. We can figure out hosting later — we just need to get these in the books. Weekends are blacked out, along with February 23rd, March 10th–23rd and March 30th.</p>
-        <div class="months" id="later"></div>
       </div>
     </section>
 
@@ -355,6 +371,15 @@
 const LIVE_API = 'https://script.google.com/macros/s/AKfycbwV9V91FZ5FjLQWfGlN_g9e1rogSBnvHF1wanFIbTKwlrpcPMpDE8YalhkXk1w3D8Fa_g/exec';
 // On a local preview, never touch the real backend: use this browser's storage instead.
 const API_URL = /^(localhost|127\.0\.0\.1)$/.test(location.hostname) ? '' : LIVE_API;
+
+// Closed sections, preserved: flip to true to show them (and send their answers) again.
+const JANUARY_OPEN = false;  // the January poll — the meeting is booked
+const ONE_ON_ONE = false;    // drinks / coffee with Luke
+// Shown at once; replaced by whatever the backend says is booked.
+const BOOKED = [
+  { month: '2026-12', title: 'Holiday dinner', date: '2026-12-22', time: '6:00pm', location: 'Buca Yorkville, 53 Scollard St, Toronto', note: 'Booked at Buca' },
+  { month: '2027-01', title: 'January forum meeting', date: '2027-01-21', time: '10:15am – 1:15pm', location: 'Floor 5, 10 Dundas St E, Toronto', note: 'Hosted by Ronen' },
+];
 
 const BLACKOUT = [12, 13, 14, 15, 27];
 const YEAR = 2027, MONTH = 0; // January 2027
@@ -377,11 +402,11 @@ const iso = (d) => `${YEAR}-01-${String(d).padStart(2, '0')}`;
 let me = null;                 // { email, first }
 let state = { slots: {}, counts: {} };
 let ranked = [];               // ISO dates, best first
-const LATER = [[2027, 1, 'February 2027'], [2027, 2, 'March 2027']]; // [year, month index, title]
-// Dates Luke can't do in February / March.
+const LATER = [[2027, 1, 'February 2027'], [2027, 2, 'March 2027'], [2027, 3, 'April 2027'], [2027, 4, 'May 2027'], [2027, 5, 'June 2027']]; // [year, month index, title]
+// Dates Luke can't do in those months.
 const LATER_OFF = new Set(['2027-02-23', '2027-03-30']);
 for (let d = 10; d <= 23; d++) LATER_OFF.add('2027-03-' + d);
-let later = new Set();         // ISO dates picked in February / March
+let later = new Set();         // ISO dates picked in February – June
 let host = null;               // true / false / null = not answered
 let pref = false;              // true = wants to rank, false = no preference (the default)
 let slot = null;               // slot id | 'none' | null
@@ -402,7 +427,7 @@ function demo(action, p) {
   let db = {};
   try { db = JSON.parse(localStorage.getItem('hampton-demo') || '{}'); } catch (e) {}
   const pub = () => {
-    const s = { slots: {}, counts: {} };
+    const s = { slots: {}, counts: {}, events: BOOKED };
     Object.values(db).forEach((r) => {
       if (r.slot && r.slot !== 'none') s.slots[r.slot] = r.first;
       (r.dates || []).concat(r.later || []).forEach((d) => { s.counts[d] = (s.counts[d] || 0) + 1; });
@@ -415,7 +440,8 @@ function demo(action, p) {
   if (action === 'submit') {
     const holder = Object.keys(db).find((k) => k !== key && db[k].slot === p.slot && p.slot !== 'none');
     if (holder) return { ok: false, error: 'slot_taken', state: pub() };
-    db[key] = { first: p.first, dates: p.dates, pref: p.pref, startOk: p.startOk, host: p.host, hostWhere: p.hostWhere, later: p.later, ooo: p.ooo, slot: p.slot };
+    db[key] = Object.assign({ slot: 'none' }, db[key], p, { first: p.first }); // fields not sent are kept, as on the server
+    delete db[key].email;
     try { localStorage.setItem('hampton-demo', JSON.stringify(db)); } catch (e) {}
     return { ok: true, state: pub(), me: db[key] };
   }
@@ -512,7 +538,18 @@ function renderLater() {
   }).join('');
 }
 
-function render() { renderCal(); renderSlots(); renderHost(); renderLater(); }
+function renderBooked() {
+  const list = (state.events && state.events.length ? state.events : BOOKED);
+  $('booked').innerHTML = list.map((e) => {
+    const d = new Date(e.date + 'T12:00:00');
+    return `<div class="bk"><span class="tag">Booked</span><span class="mo">${d.toLocaleDateString('en-CA', { month: 'long' })}</span>
+      <b>${esc(e.title)}</b>
+      <div class="t">${d.toLocaleDateString('en-CA', { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' })}${e.time ? ' · ' + esc(e.time) : ''}</div>
+      <div class="w">${[e.note, e.location].filter(Boolean).map(esc).join(' · ')}</div></div>`;
+  }).join('');
+}
+
+function render() { renderBooked(); renderCal(); renderSlots(); renderHost(); renderLater(); }
 
 function describe(id) {
   for (const d of DAYS) for (const sh of ['am', 'pm']) {
@@ -717,12 +754,12 @@ $('email').addEventListener('input', () => {
 
 $('submit').addEventListener('click', async () => {
   if (!me) return;
-  if (ranked.length && !$('start-ok').checked) {
+  if (JANUARY_OPEN && ranked.length && !$('start-ok').checked) {
     $('start-wrap').classList.add('need');
     $('start-wrap').scrollIntoView({ block: 'center' });
     return say('submit-msg', 'Please confirm that a 10:30am start works on the dates you selected (step 02).', 'err');
   }
-  if (!slot) return say('submit-msg', 'Please pick a drinks/coffee time — or “None of these work for me”.', 'err');
+  if (ONE_ON_ONE && !slot) return say('submit-msg', 'Please pick a drinks/coffee time — or “None of these work for me”.', 'err');
   // Is the time still free? Check what we already know (refreshed in the background) without another
   // round trip; the server makes the final, authoritative check as part of the same request below.
   const taken = () => {
@@ -730,28 +767,31 @@ $('submit').addEventListener('click', async () => {
     slot = mySlot; render();
     say('submit-msg', `${who || 'Someone'} just booked that time — please pick another, then send again.`, 'err');
   };
-  if (slot !== 'none' && state.slots[slot] && slot !== mySlot) return taken();
+  if (ONE_ON_ONE && slot !== 'none' && state.slots[slot] && slot !== mySlot) return taken();
   $('submit').disabled = true; say('submit-msg', 'Sending… this takes a few seconds.');
   try {
-    const r = await api('submit', {
+    // Answers for a closed section are not sent, so the server keeps what it already has for them.
+    const r = await api('submit', Object.assign({
       email: me.email, first: $('first').value.trim() || me.first,
-      dates: pref === true ? ranked.slice() : ranked.slice().sort(), pref: pref === true, startOk: $('start-ok').checked,
       host: host === true, hostWhere: host === true ? $('host-where').value.trim() : '',
-      later: [...later].sort(), ooo: $('ooo').value.trim(), slot,
-    });
+      later: [...later].sort(), ooo: $('ooo').value.trim(),
+    }, JANUARY_OPEN ? { dates: pref === true ? ranked.slice() : ranked.slice().sort(), pref: pref === true, startOk: $('start-ok').checked } : {},
+       ONE_ON_ONE ? { slot } : {}));
     if (r.state) state = r.state;
     if (!r.ok) {
       if (r.error === 'slot_taken') return taken();
       render();
       return say('submit-msg', ERR[r.error] || 'Something went wrong. Please try again.', 'err');
     }
-    mySlot = slot === 'none' ? null : slot;
+    if (ONE_ON_ONE) mySlot = slot === 'none' ? null : slot;
     render();
     say('submit-msg', '');
     $('done-h').textContent = `Thanks, ${me.first} — got it.`;
-    $('done-p').textContent = slot === 'none'
-      ? 'Your dates are saved. Catch you at dinner / our next meeting.'
-      : `Your dates are saved and you’re booked for ${describe(slot)}. A calendar invite is on its way to ${me.email}.`;
+    const todo = LATER.filter(([y, m]) => ![...later].some((d) => d.startsWith(`${y}-${String(m + 1).padStart(2, '0')}-`))).map((x) => x[2].split(' ')[0]);
+    $('done-p').textContent = ONE_ON_ONE && slot !== 'none'
+      ? `Your dates are saved and you’re booked for ${describe(slot)}. A calendar invite is on its way to ${me.email}.`
+      : todo.length ? `Your dates are saved. Still to add when you can: ${todo.join(', ')}.`
+      : 'Your dates are saved for all five months. Thank you!';
     $('done').style.display = 'block';
     $('submit').textContent = 'Update my answers';
   } catch (err) {
@@ -764,6 +804,11 @@ async function refresh() {
   try { const r = await api('state'); if (r.ok) { state = r.state; render(); } } catch (e) {}
 }
 if (!API_URL) $('demo-banner').hidden = false;
+$('step-jan').hidden = !JANUARY_OPEN;
+$('step-1on1').hidden = !ONE_ON_ONE;
+// Arrived from a reminder e-mail (?m=…): let the dashboard know the link was used.
+const mailId = new URLSearchParams(location.search).get('m');
+if (mailId && /^[a-f0-9]{32}$/.test(mailId) && API_URL) api('click', { id: mailId }).catch(() => {});
 render();
 refresh();
 setInterval(() => { if (!document.hidden) refresh(); }, 30000);
