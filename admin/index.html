@@ -109,7 +109,31 @@
   .day:disabled { cursor: not-allowed; color: rgba(147,149,152,0.5); border-style: dashed; background: transparent; text-decoration: line-through; }
   .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 0 14px; }
 
+  /* Find a date */
+  .find { display: grid; grid-template-columns: minmax(300px, 400px) 1fr; gap: 30px; margin-top: 20px; align-items: start; }
+  .tabs { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 18px; }
+  .tab { background: var(--teal-lift); color: var(--cream); border: 1px solid var(--hair); border-radius: 4px; padding: 8px 14px; font: inherit; cursor: pointer; }
+  .tab small { color: var(--grey); margin-left: 6px; } .tab.warn small { color: var(--warn); } .tab.good small { color: var(--good); }
+  .tab[aria-pressed=true] { background: var(--tan); color: var(--teal); border-color: var(--tan); font-weight: 600; }
+  .tab[aria-pressed=true] small { color: rgba(3,37,40,0.75); }
+  .heat .day { min-height: 50px; display: flex; flex-direction: column; align-items: center; justify-content: center; line-height: 1.15; cursor: pointer; }
+  .heat .day small { font-size: 10.5px; color: var(--tan); }
+  .heat .day.all { border-color: var(--good); } .heat .day.all small { color: var(--good); font-weight: 600; }
+  .heat .day[aria-pressed=true] small { color: rgba(3,37,40,0.8); }
+  .close-list { margin-top: 18px; display: grid; gap: 6px; }
+  .close-list button { text-align: left; background: transparent; color: var(--cream); border: 1px solid var(--hair-soft); border-radius: 4px; padding: 8px 11px; font: inherit; font-size: 13.5px; cursor: pointer; }
+  .close-list button[aria-pressed=true] { border-color: var(--tan); background: var(--teal-deep); }
+  .close-list b { color: var(--tan); } .close-list span { color: var(--warn); }
+  .grp { margin-top: 16px; } .grp .eyebrow { margin-bottom: 7px; }
+  .person { border-left: 2px solid var(--warn); padding: 3px 0 3px 11px; margin-bottom: 9px; }
+  .person.quiet { border-color: var(--grey); }
+  .person b { font-weight: 600; } .person div { color: rgba(241,242,239,0.7); font-size: 13px; }
+  .draft { margin-top: 22px; padding: 18px; border: 1px solid var(--hair); border-radius: 4px; background: var(--teal-deep); }
+  .draft textarea { min-height: 230px; resize: vertical; font-size: 14px; }
+  .to { display: flex; flex-wrap: wrap; gap: 8px 16px; margin-top: 8px; } .to label { display: flex; gap: 7px; align-items: center; font-size: 14px; }
+
   @media (max-width: 760px) {
+    .find { grid-template-columns: 1fr; }
     .tiles { grid-template-columns: 1fr 1fr; } .months, .grid2 { grid-template-columns: 1fr; } h1 { font-size: 32px; }
   }
 </style>
@@ -168,6 +192,16 @@
     <div class="scroll"><table id="months"></table></div>
   </section>
 
+  <section id="sec-find">
+    <h2>Find a date</h2>
+    <p class="sub">Pick a month, then a date. You’ll see who can already make it and who would need to move to get everyone onto that one day — and you can write to them from here.</p>
+    <div class="tabs" id="find-months"></div>
+    <div class="find">
+      <div><div class="cal-grid heat" id="find-cal"></div><div class="close-list" id="find-close"></div></div>
+      <div id="find-detail"></div>
+    </div>
+  </section>
+
   <section id="sec-members">
     <h2>Members</h2>
     <p class="sub">Send a reminder to anyone who still owes dates. Each reminder tells them how many of the group have answered and which dates are working so far.</p>
@@ -180,7 +214,7 @@
   </section>
 
   <section id="sec-mail">
-    <h2>Reminder e-mails</h2>
+    <h2>E-mails sent</h2>
     <p class="sub">“Opened” means the e-mail loaded its tracking image or the link in it was used. Some mail apps block images and some load them automatically, so treat the open rate as a guide; clicks are exact.</p>
     <div class="scroll"><table id="mail"></table></div>
   </section>
@@ -289,7 +323,7 @@ function render() {
   $('login').hidden = true; $('app').hidden = false; $('logout').hidden = false; $('refresh').hidden = false;
   $('who').textContent = D.email + (admin ? '' : ' · read-only');
   $('role-label').textContent = admin ? 'Dashboard' : 'Read-only view';
-  ['sec-members', 'sec-mail', 'sec-users'].forEach((id) => { $(id).hidden = !admin; });
+  ['sec-find', 'sec-members', 'sec-mail', 'sec-users'].forEach((id) => { $(id).hidden = !admin; });
 
   const best = D.months.reduce((a, m) => a + m.responded, 0), cells = D.months.reduce((a, m) => a + m.total, 0);
   const tiles = [
@@ -325,6 +359,7 @@ function render() {
     </tr>`).join('');
 
   if (!admin) return;
+  renderFind();
   const owing = D.members.filter((m) => m.missing.length);
   $('remind-all').textContent = owing.length ? `Remind everyone outstanding (${owing.length})` : 'Everyone has answered';
   $('remind-all').disabled = !owing.length;
@@ -353,6 +388,79 @@ function render() {
     D.users.map((u) => `<tr><td>${esc(u.email)}</td><td>${u.role === 'admin' ? 'Full' : 'Read-only'}</td><td>${u.hasPassword ? 'Set' : '<span class="muted">Not set yet</span>'}</td>
       <td class="small">${when(u.lastLogin)}</td><td>${u.role === 'admin' ? '' : `<button class="btn ghost sm" data-drop="${esc(u.email)}">Remove</button>`}</td></tr>`).join('');
 }
+
+/* ---------- find a date ---------- */
+let findMonth = null, findDate = null;
+const short = (m) => m.first || m.email;
+// For one month: who has answered it, and for each open weekday who is in and who would need to move.
+function monthView(k) {
+  const off = new Set(D.blackout || []), answered = D.members.filter((m) => m.later.some((d) => d.startsWith(k)));
+  const y = +k.slice(0, 4), mo = +k.slice(5) - 1, n = new Date(y, mo + 1, 0).getDate(), days = [];
+  for (let d = 1; d <= n; d++) {
+    const key = `${k}-${String(d).padStart(2, '0')}`, w = new Date(y, mo, d).getDay();
+    if (w === 0 || w === 6 || off.has(key)) { days.push({ key, d, off: true }); continue; }
+    const yes = answered.filter((m) => m.later.includes(key));
+    days.push({ key, d, yes, no: answered.filter((m) => !m.later.includes(key)) });
+  }
+  const ranked = days.filter((x) => !x.off && x.yes.length).sort((a, b) => b.yes.length - a.yes.length || (a.key < b.key ? -1 : 1));
+  return { answered, silent: D.members.filter((m) => !answered.includes(m)), days, ranked, first: new Date(y, mo, 1).getDay() };
+}
+function renderFind() {
+  const views = Object.fromEntries(OPEN.map(([k]) => [k, monthView(k)]));
+  const viable = (k) => { const v = views[k]; return v.answered.length && v.ranked.length && v.ranked[0].yes.length === v.answered.length; };
+  const booked = (k) => D.events.some((e) => e.month === k);
+  if (!findMonth) { findMonth = (OPEN.find(([k]) => !booked(k) && views[k].answered.length && !viable(k)) || OPEN.find(([k]) => !booked(k)) || OPEN[0])[0]; findDate = null; }
+  const v = views[findMonth];
+  if (!findDate || !findDate.startsWith(findMonth)) findDate = v.ranked.length ? v.ranked[0].key : null;
+  $('find-months').innerHTML = OPEN.map(([k, name]) => {
+    const x = views[k], st = booked(k) ? ['good', 'booked'] : !x.answered.length ? ['', 'no answers'] : viable(k) ? ['good', 'has a date'] : ['warn', 'no date yet'];
+    return `<button class="tab ${st[0]}" data-fm="${k}" aria-pressed="${k === findMonth}">${name}<small>${st[1]}</small></button>`;
+  }).join('');
+  $('find-cal').innerHTML = ['S', 'M', 'T', 'W', 'T', 'F', 'S'].map((d) => `<div class="dow">${d}</div>`).join('') + '<div></div>'.repeat(v.first) +
+    v.days.map((x) => x.off ? `<button class="day" disabled>${x.d}</button>`
+      : `<button class="day ${v.answered.length && x.yes.length === v.answered.length ? 'all' : ''}" data-fd="${x.key}" aria-pressed="${x.key === findDate}"
+          style="${x.key === findDate ? '' : `background:rgba(209,191,174,${v.answered.length ? (0.04 + 0.3 * x.yes.length / v.answered.length).toFixed(2) : 0.04})`}"
+          aria-label="${day(x.key)}: ${x.yes.length} of ${v.answered.length}">${x.d}<small>${x.yes.length}/${v.answered.length}</small></button>`).join('');
+  $('find-close').innerHTML = v.ranked.slice(0, 5).map((x) => `<button data-fd="${x.key}" aria-pressed="${x.key === findDate}"><b>${day(x.key)}</b> · ${x.yes.length} of ${v.answered.length}
+      ${x.no.length ? ` · <span>needs ${x.no.map((m) => esc(short(m))).join(', ')}</span>` : ' · works for everyone who answered'}</button>`).join('');
+  renderFindDetail(v);
+}
+function renderFindDetail(v) {
+  const name = OPEN.find((x) => x[0] === findMonth)[1], x = v.days.find((d) => d.key === findDate);
+  if (!x) { $('find-detail').innerHTML = `<h3>${name}</h3><p class="sub">Nobody has picked a date in ${name} yet. Use “Remind everyone outstanding” below to get answers in first.</p>`; return; }
+  const others = (m) => m.later.filter((d) => d.startsWith(findMonth)).map((d) => day(d).replace(/^\S+ /, '')).join(', ');
+  const ask = x.no.concat(v.silent);
+  const long = day(x.key, true).replace(/, \d{4}$/, '');
+  const body = `Hi {first},\n\nI’m trying to land our ${name} Front Street forum meeting on ${long}. ` +
+    (x.yes.length ? `${x.yes.length} of the ${v.answered.length} who have answered can already make it, which makes it the closest we have to a day that works for everyone.` : 'It looks like the best candidate so far.') +
+    `\n\nIs there any chance you could make that day work? If you can, please add it to your dates here:\n{link}\n\nIf it truly can’t work, just reply and let me know and I’ll keep looking.\n\nThanks,\nLuke`;
+  $('find-detail').innerHTML = `<h3>${day(x.key, true)}</h3>
+    <p class="sub">${x.yes.length} of the ${v.answered.length} who answered for ${name} can make it${x.no.length ? `; ${x.no.length} would need to move` : ''}${v.silent.length ? `; ${v.silent.length} haven’t answered for ${name}` : ''}.</p>
+    <div class="grp"><div class="eyebrow">Can make it</div><div class="chips">${x.yes.map((m) => `<span class="chip all">${esc(short(m))}</span>`).join('') || '<span class="muted small">Nobody yet</span>'}</div></div>
+    ${x.no.length ? `<div class="grp"><div class="eyebrow">Would need to become available</div>${x.no.map((m) => `<div class="person"><b>${esc(short(m))}</b>
+        <div>Offered instead: ${others(m)}</div>${m.ooo ? `<div>Out of office note: ${esc(m.ooo)}</div>` : ''}</div>`).join('')}</div>` : ''}
+    ${v.silent.length ? `<div class="grp"><div class="eyebrow">No dates in for ${name} yet</div>${v.silent.map((m) => `<div class="person quiet"><b>${esc(short(m))}</b>${m.ooo ? `<div>Out of office note: ${esc(m.ooo)}</div>` : ''}</div>`).join('')}</div>` : ''}
+    ${ask.length ? `<div class="draft"><div class="eyebrow">Ask them to make ${day(x.key)} work</div>
+      <div class="to" id="ask-to">${ask.map((m) => `<label><input type="checkbox" value="${esc(m.email)}" ${m.email === D.email ? '' : 'checked'}>${esc(short(m))}${m.email === D.email ? ' (you)' : ''}</label>`).join('')}</div>
+      <label class="f"><span>Subject</span><input type="text" id="ask-subject" maxlength="150" value="${esc(`Hampton | Front Street — could ${day(x.key)} work for you?`)}"></label>
+      <label class="f"><span>Message — {first} becomes each person’s name, {link} their link to the form</span><textarea id="ask-body" maxlength="4000">${esc(body)}</textarea></label>
+      <div class="bar-actions"><button class="btn" id="ask-go"></button><span class="msg" id="ask-msg" style="margin:0"></span></div></div>`
+      : `<p class="sub" style="margin-top:18px">Everyone can make this date. Book it under Events above.</p>`}`;
+  askLabel();
+}
+const askPicks = () => [...document.querySelectorAll('#ask-to input:checked')].map((c) => c.value);
+function askLabel() { const b = $('ask-go'); if (!b) return; const n = askPicks().length; b.textContent = n ? `Send to ${n} ${n === 1 ? 'person' : 'people'}, from luke@shed.vc` : 'Pick someone to send to'; b.disabled = !n; }
+$('sec-find').addEventListener('change', (e) => { if (e.target.closest('#ask-to')) askLabel(); });
+$('sec-find').addEventListener('click', async (e) => {
+  const m = e.target.closest('[data-fm]'), d = e.target.closest('[data-fd]');
+  if (m) { findMonth = m.dataset.fm; findDate = null; return renderFind(); }
+  if (d) { findDate = d.dataset.fd; return renderFind(); }
+  if (e.target.id !== 'ask-go') return;
+  const emails = askPicks(), subject = $('ask-subject').value.trim(), body = $('ask-body').value.trim();
+  if (!subject || !body) return say('ask-msg', 'Please fill in the subject and the message.', 'err');
+  const r = await act('ask', { emails, subject, body }, 'ask-msg', e.target);
+  if (r) say('ask-msg', `Sent to ${r.sent.length} ${r.sent.length === 1 ? 'person' : 'people'}. Opens and clicks show under “E-mails sent”.`, 'ok');
+});
 
 /* ---------- modals ---------- */
 const closeModal = () => { $('veil').hidden = true; $('modal').innerHTML = ''; };
@@ -389,7 +497,7 @@ async function remindFlow(emails) {
     if (!res) return;
     openModal(`<h2>Sent to ${res.sent.length} ${res.sent.length === 1 ? 'person' : 'people'}</h2>
       ${res.skipped.length ? `<p class="sub">Skipped (already complete): ${res.skipped.map(esc).join(', ')}</p>` : ''}
-      <p class="sub">Opens and clicks will show up under “Reminder e-mails”.</p><div class="foot"><button class="btn" data-close>Done</button></div>`, true);
+      <p class="sub">Opens and clicks will show up under “E-mails sent”.</p><div class="foot"><button class="btn" data-close>Done</button></div>`, true);
   });
 }
 
@@ -541,6 +649,7 @@ function mock(action, p) {
       M.mails.push({ to: e, subject: 'Hampton | Front Street — your availability', sent: Date.now(), opened: 0, opens: 0, clicked: 0 }); sent.push(e); });
     return { ok: true, sent, skipped, dash: dash() };
   }
+  if (action === 'ask') { p.emails.forEach((e) => M.mails.push({ to: e, subject: p.subject, sent: Date.now(), opened: 0, opens: 0, clicked: 0 })); return { ok: true, sent: p.emails, dash: dash() }; }
   if (action === 'save') { const r = M.people.find((x) => x.email === p.email); r.first = p.first; r.later = p.later; r.ooo = p.ooo; r.none = false; r.updated = Date.now(); return { ok: true, dash: dash() }; }
   if (action === 'book') { M.events = M.events.filter((e) => e.month !== p.month); if (p.date) M.events.push({ month: p.month, title: p.title, date: p.date, time: p.time, location: p.location, note: p.note }); return { ok: true, dash: dash() }; }
   if (action === 'user') { M.users = M.users.filter((u) => u.email !== p.email); if (!p.remove) M.users.push({ email: p.email, role: 'viewer', hasPassword: false, lastLogin: 0 }); return { ok: true, dash: dash() }; }

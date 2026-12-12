@@ -386,6 +386,36 @@ function sendReminders_(emails, by) {
   return { sent: sent, skipped: skipped };
 }
 
+/**
+ * Sends a message Luke drafted on the dashboard (asking people to make one date work).
+ * {first} becomes each person's first name and {link} their tracked link to the form.
+ */
+function sendAsk_(body) {
+  const members = memberEmails();
+  const rows = readResponses();
+  const subject = clean(String(body.subject || '').replace(/[\r\n]+/g, ' '), 150);
+  const draft = String(body.body || '').trim().slice(0, 4000);
+  const to = (Array.isArray(body.emails) ? body.emails : []).map((e) => String(e).trim().toLowerCase())
+    .filter((e, i, a) => a.indexOf(e) === i && members.indexOf(e) !== -1);
+  if (!subject || !draft || !to.length) return { ok: false, error: 'bad_input' };
+  const sh = tab_('Emails', EMAIL_COLS);
+  to.forEach((email) => {
+    const row = rows.filter((r) => r.email === email)[0];
+    const id = Utilities.getUuid().replace(/-/g, '');
+    const link = SITE + '?m=' + id;
+    const fill = (t, l) => t.replace(/\{first\}/g, row && row.first ? row.first.split(' ')[0] : 'there').replace(/\{link\}/g, l);
+    const text = fill(draft.indexOf('{link}') === -1 ? draft + '\n\n{link}' : draft, link);
+    const html = '<div style="font-family:Arial,Helvetica,sans-serif;font-size:15px;line-height:1.55;color:#1c2a2b;max-width:600px">' +
+      fill(esc_(draft.indexOf('{link}') === -1 ? draft + '\n\n{link}' : draft), '<a href="' + link + '">' + SITE + '</a>').replace(/\n/g, '<br>') +
+      '<img src="' + EXEC + '?o=' + id + '" width="1" height="1" alt="" style="display:none"></div>';
+    MailApp.sendEmail({ to: email, subject: subject, body: text, htmlBody: html, replyTo: OWNER });
+    const at = sh.getLastRow() + 1;
+    sh.getRange(at, 1).setNumberFormat('@');
+    sh.getRange(at, 1, 1, EMAIL_COLS.length).setValues([[id, email, 'ask', subject, new Date(), '', 0, '', 0]]);
+  });
+  return { ok: true, sent: to };
+}
+
 /** Records an open (tracking pixel) or a click (the page reports the ?m= id). */
 function logHit_(id, kind) {
   if (!/^[a-f0-9]{32}$/.test(id)) return;
@@ -468,6 +498,7 @@ const DASH = {
     return { ok: true, subject: r.subject, text: r.text(SITE), missing: r.missing };
   } },
   remind:  { admin: true, run: (b, u) => Object.assign({ ok: true }, sendReminders_(b.emails, u.email), { dash: dashboard_(u).dash }) },
+  ask:     { admin: true, run: (b, u) => { const r = sendAsk_(b); return r.ok ? { ok: true, sent: r.sent, dash: dashboard_(u).dash } : r; } },
   save:    { admin: true, run: (b, u) => {
     const email = String(b.email || '').trim().toLowerCase(), first = clean(b.first, 40);
     if (memberEmails().indexOf(email) === -1 || !first) return { ok: false, error: 'bad_input' };
@@ -494,7 +525,7 @@ function dashboard_(user) {
     } };
   }
 
-  const emails = readEmails_().filter((e) => e.kind === 'reminder');
+  const emails = readEmails_().filter((e) => e.kind === 'reminder' || e.kind === 'ask');
   const log = readLog_();
   const HOUR = 3600000;
   const people = members.map((m) => {
