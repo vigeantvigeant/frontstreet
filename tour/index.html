@@ -1,0 +1,284 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Front Street — Forum scheduling, built for Hampton groups</title>
+<meta name="robots" content="noindex, nofollow">
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%23032528'/%3E%3Ctext x='16' y='23' text-anchor='middle' font-family='Georgia,serif' font-size='21' fill='%23d1bfae'%3EH%3C/text%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,400;0,500;0,600;1,400;1,500&family=Inter:wght@400;500;600&display=swap">
+<style>
+  :root {
+    --teal: #032528; --teal-deep: #031b1d; --teal-lift: #0a3236; --tan: #d1bfae; --tan-deep: #b39e8a;
+    --cream: #f1f2ef; --grey: #939598; --hair: rgba(209,191,174,0.22); --hair-soft: rgba(209,191,174,0.12);
+    --serif: 'Cormorant Garamond', 'Times New Roman', Georgia, serif;
+    --sans: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif;
+  }
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html { scroll-behavior: smooth; scroll-padding-top: 70px; }
+  body { background: var(--teal); color: var(--cream); font-family: var(--sans); font-size: 16px; line-height: 1.6; -webkit-font-smoothing: antialiased; }
+  ::selection { background: var(--tan); color: var(--teal); }
+  a { color: var(--tan); }
+  .wrap { max-width: 1120px; margin: 0 auto; padding: 0 24px; }
+
+  nav { position: sticky; top: 0; z-index: 5; background: rgba(3,37,40,0.92); backdrop-filter: blur(8px); border-bottom: 1px solid var(--hair); }
+  nav .wrap { display: flex; align-items: center; gap: 22px; height: 58px; }
+  .brand { font-family: var(--serif); font-size: 23px; font-weight: 500; margin-right: auto; white-space: nowrap; }
+  .brand .bar { color: var(--tan-deep); margin: 0 9px; } .brand i { color: var(--tan); }
+  nav a { color: rgba(241,242,239,0.75); text-decoration: none; font-size: 13.5px; white-space: nowrap; }
+  nav a:hover, nav a.on { color: var(--tan); }
+
+  .eyebrow { font-size: 12px; font-weight: 600; letter-spacing: 0.18em; text-transform: uppercase; color: var(--tan-deep); }
+  h1 { font-family: var(--serif); font-weight: 500; font-size: clamp(44px, 7.4vw, 84px); line-height: 1.02; letter-spacing: -0.01em; margin: 18px 0 22px; max-width: 900px; }
+  h1 em, h2 em { color: var(--tan); font-weight: 400; }
+  h2 { font-family: var(--serif); font-weight: 500; font-size: clamp(32px, 4.8vw, 50px); line-height: 1.08; margin: 12px 0 14px; max-width: 820px; }
+  h3 { font-family: var(--serif); font-weight: 500; font-size: 25px; line-height: 1.15; margin-bottom: 6px; }
+  .lede { font-size: 19px; color: rgba(241,242,239,0.8); max-width: 680px; }
+  p.body { color: rgba(241,242,239,0.76); max-width: 700px; }
+
+  .hero { padding: 92px 0 70px; }
+  .by { display: flex; gap: 14px; align-items: center; margin-top: 34px; padding-top: 24px; border-top: 1px solid var(--hair); max-width: 680px; }
+  .by .mono { width: 46px; height: 46px; border-radius: 50%; background: var(--tan); color: var(--teal); font-family: var(--serif); font-size: 22px; font-weight: 600; display: flex; align-items: center; justify-content: center; flex: none; }
+  .by b { display: block; font-weight: 600; } .by span { color: var(--grey); font-size: 14px; }
+  .cta { display: flex; gap: 12px; flex-wrap: wrap; margin-top: 34px; }
+  .btn { display: inline-block; background: var(--tan); color: var(--teal); border: 0; border-radius: 4px; padding: 14px 24px; font: inherit; font-weight: 600; cursor: pointer; text-decoration: none; }
+  .btn.ghost { background: transparent; color: var(--tan); border: 1px solid var(--hair); font-weight: 500; }
+  @media (hover: hover) { .btn:hover { background: var(--cream); } .btn.ghost:hover { background: transparent; border-color: var(--tan); } }
+
+  section { border-top: 1px solid var(--hair); padding: 84px 0; }
+  .num { font-family: var(--serif); font-style: italic; font-size: 22px; color: var(--tan-deep); margin-right: 12px; }
+
+  .stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; margin-top: 40px; }
+  .stat { background: var(--teal-deep); border: 1px solid var(--hair-soft); border-radius: 4px; padding: 24px; }
+  .stat b { display: block; font-family: var(--serif); font-weight: 500; font-size: 56px; line-height: 1; color: var(--tan); margin-bottom: 8px; }
+  .stat span { color: rgba(241,242,239,0.76); font-size: 15px; }
+
+  .steps { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; margin-top: 40px; counter-reset: s; }
+  .step { border-top: 2px solid var(--tan-deep); padding-top: 18px; counter-increment: s; }
+  .step::before { content: counter(s, decimal-leading-zero); font-family: var(--serif); font-style: italic; color: var(--tan-deep); font-size: 20px; display: block; margin-bottom: 6px; }
+  .step p { color: rgba(241,242,239,0.74); font-size: 15px; }
+
+  .feats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin-top: 36px; }
+  .feat { background: var(--teal-deep); border: 1px solid var(--hair-soft); border-radius: 4px; padding: 20px 22px; }
+  .feat h4 { font-family: var(--serif); font-weight: 500; font-size: 21px; line-height: 1.2; margin-bottom: 6px; }
+  .feat p { color: rgba(241,242,239,0.72); font-size: 14.5px; }
+  .feat .k { font-size: 10.5px; font-weight: 600; letter-spacing: 0.16em; text-transform: uppercase; color: var(--tan-deep); display: block; margin-bottom: 8px; }
+
+  /* Live demos */
+  .try { margin-top: 44px; }
+  .try-head { display: flex; align-items: flex-end; gap: 16px; flex-wrap: wrap; margin-bottom: 14px; }
+  .try-head h3 { margin: 0; } .try-head p { color: rgba(241,242,239,0.74); font-size: 15px; max-width: 620px; }
+  .try-head .grow { margin-right: auto; }
+  .seg { display: flex; border: 1px solid var(--hair); border-radius: 4px; overflow: hidden; }
+  .seg button { background: transparent; color: var(--cream); border: 0; padding: 8px 14px; font: inherit; font-size: 13.5px; cursor: pointer; }
+  .seg button[aria-pressed=true] { background: var(--tan); color: var(--teal); font-weight: 600; }
+  .frame { border: 1px solid var(--tan-deep); border-radius: 8px; overflow: hidden; background: var(--teal-deep); box-shadow: 0 30px 80px rgba(0,0,0,0.35); }
+  .chrome { display: flex; align-items: center; gap: 7px; padding: 10px 14px; border-bottom: 1px solid var(--hair); }
+  .chrome i { width: 10px; height: 10px; border-radius: 50%; background: var(--hair); }
+  .chrome span { margin-left: 10px; font-size: 12.5px; color: var(--grey); background: var(--teal); border-radius: 12px; padding: 3px 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .chrome a { margin-left: auto; font-size: 12.5px; white-space: nowrap; }
+  .stage { display: flex; justify-content: center; background: var(--teal-deep); }
+  .stage iframe { display: block; width: 100%; height: 780px; border: 0; background: var(--teal); transition: width .25s ease; }
+  .stage.phone { padding: 22px 0; } .stage.phone iframe { width: 390px; max-width: 100%; height: 760px; border: 1px solid var(--hair); border-radius: 22px; }
+  .hints { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin-top: 16px; }
+  .hint { border-left: 2px solid var(--tan-deep); padding: 2px 0 2px 14px; font-size: 14.5px; color: rgba(241,242,239,0.78); }
+  .hint b { color: var(--tan); font-weight: 600; display: block; font-size: 11px; letter-spacing: 0.14em; text-transform: uppercase; margin-bottom: 3px; }
+
+  .stack { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin-top: 36px; }
+  .mail { margin-top: 40px; display: grid; grid-template-columns: 1fr 1fr; gap: 34px; align-items: start; }
+  .letter { background: var(--cream); color: #1c2a2b; border-radius: 6px; padding: 24px 26px; font-size: 14.5px; line-height: 1.55; }
+  .letter .hd { border-bottom: 1px solid #d5d7d2; padding-bottom: 12px; margin-bottom: 14px; font-size: 13px; color: #56605f; }
+  .letter .hd b { color: #1c2a2b; display: block; font-size: 15px; margin-bottom: 2px; }
+  .letter ul { margin: 10px 0 10px 18px; } .letter li { margin-bottom: 6px; }
+  .letter .go { display: inline-block; background: #032528; color: #f1f2ef; border-radius: 4px; padding: 10px 18px; margin: 8px 0; }
+  ul.ticks { list-style: none; margin-top: 16px; } ul.ticks li { padding: 9px 0 9px 28px; border-bottom: 1px solid var(--hair-soft); position: relative; color: rgba(241,242,239,0.8); }
+  ul.ticks li::before { content: '✓'; position: absolute; left: 2px; color: var(--tan); }
+
+  .close { padding: 100px 0 90px; }
+  .paths { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-top: 40px; }
+  .path { border: 1px solid var(--tan-deep); border-radius: 6px; padding: 30px; background: var(--teal-deep); }
+  .path .k { font-size: 11px; font-weight: 600; letter-spacing: 0.16em; text-transform: uppercase; color: var(--teal); background: var(--tan); border-radius: 3px; padding: 3px 9px; display: inline-block; margin-bottom: 14px; }
+  .path p { color: rgba(241,242,239,0.78); }
+  footer { border-top: 1px solid var(--hair); padding: 28px 0 60px; font-size: 13px; color: var(--grey); }
+
+  @media (max-width: 900px) {
+    .stats, .steps, .feats, .hints, .mail, .paths { grid-template-columns: 1fr; } .stack { grid-template-columns: 1fr 1fr; }
+    nav a { display: none; } section { padding: 60px 0; } .hero { padding: 60px 0 50px; }
+    .stage iframe { height: 700px; }
+  }
+</style>
+</head>
+<body>
+
+<nav><div class="wrap">
+  <div class="brand">Hampton<span class="bar">|</span><i>Front Street</i></div>
+  <a href="#why">Why</a><a href="#members">Member view</a><a href="#admin">Moderator view</a><a href="#how">How it’s built</a><a href="#next">What’s next</a>
+</div></nav>
+
+<main>
+  <div class="wrap hero">
+    <div class="eyebrow">A scheduling tool for Hampton forum groups</div>
+    <h1>Eight calendars. <em>One day a month.</em> No back-and-forth.</h1>
+    <p class="lede">Front Street is a small web app that gets a forum group onto a single meeting date. Members click the days they can do; the moderator sees where the group is converging and nudges the people who can make a date work.</p>
+    <div class="by">
+      <div class="mono">LV</div>
+      <div><b>Built by Luke Vigeant</b><span>Hampton Toronto moderator · made in Claude · sends from Luke’s own Gmail</span></div>
+    </div>
+    <div class="cta">
+      <a class="btn" href="#members">Try the member view</a>
+      <a class="btn ghost" href="#admin">Try the moderator view</a>
+    </div>
+  </div>
+
+  <section id="why"><div class="wrap">
+    <div class="eyebrow"><span class="num">01</span>Why it exists</div>
+    <h2>A poll tells you who’s free. <em>It doesn’t get you to a date.</em></h2>
+    <p class="body">A forum meeting only works when the whole group is in the room. Ordinary polls collect answers and stop there, leaving the moderator to chase people and work out by hand which date is closest. Front Street is built around the one thing that matters: finding the day everyone can hover around, and showing exactly who would need to move to get there.</p>
+    <div class="stats">
+      <div class="stat"><b>8 of 8</b><span>Toronto members answered the first poll, for January, within five days of it going live.</span></div>
+      <div class="stat"><b>5</b><span>months being scheduled at once, February to June, on a single page.</span></div>
+      <div class="stat"><b>$0</b><span>to run. No servers and no subscription; it lives on tools the moderator already has.</span></div>
+    </div>
+    <div class="steps">
+      <div class="step"><h3>Members pick dates</h3><p>One link, no account. They enter the e-mail Hampton has for them and click every day that works.</p></div>
+      <div class="step"><h3>The group converges</h3><p>Each new person sees which dates already work for everyone before them, and is asked to keep those alive.</p></div>
+      <div class="step"><h3>The moderator closes it</h3><p>The dashboard shows the closest date and who it still needs, and sends the ask in one click.</p></div>
+    </div>
+  </div></section>
+
+  <section id="members"><div class="wrap">
+    <div class="eyebrow"><span class="num">02</span>The member view</div>
+    <h2>Two minutes, on a phone, <em>with the important dates starred.</em></h2>
+    <p class="body">This is what a group member opens from the link in their e-mail. Everything on it is designed to pull the group toward one day rather than just collect availability.</p>
+    <div class="feats">
+      <div class="feat"><span class="k">Identity</span><h4>Checked against the roster</h4><p>Members enter their e-mail and first name. Only addresses on the group’s list get in, and there is no password to remember.</p></div>
+      <div class="feat"><span class="k">Context</span><h4>What’s booked, up top</h4><p>Confirmed meetings show first, with date, time and location, so nobody has to dig through e-mail for them.</p></div>
+      <div class="feat"><span class="k">Availability</span><h4>Five months, one page</h4><p>Click every day that works. Weekends and the moderator’s own blackout dates are already crossed out.</p></div>
+      <div class="feat"><span class="k">Convergence</span><h4>Starred dates</h4><p>A ★ marks every date that works for everyone who has answered so far. Each day also shows its count, like 3/5.</p></div>
+      <div class="feat"><span class="k">Convergence</span><h4>“Are you sure?”</h4><p>If someone’s picks would leave a month with no date that works for everyone, the form stops, shows the dates at risk and asks them to look again.</p></div>
+      <div class="feat"><span class="k">Convergence</span><h4>Closest dates</h4><p>When no date works for everyone yet, each month names the nearest ones, so new answers lean toward them.</p></div>
+      <div class="feat"><span class="k">Extras</span><h4>Hosting offers</h4><p>A yes/no on hosting a meeting, with a “where?” box that appears only on yes.</p></div>
+      <div class="feat"><span class="k">Extras</span><h4>Out-of-office notes</h4><p>Free text for trips and conflicts. The moderator sees it next to that member when picking a date.</p></div>
+      <div class="feat"><span class="k">Returning</span><h4>Answers load back</h4><p>Come back any time: earlier answers reappear and can be changed. It works the same on an iPhone as on a laptop.</p></div>
+    </div>
+
+    <div class="try">
+      <div class="try-head">
+        <div class="grow"><h3>Try it yourself</h3><p>A made-up group of four has already answered. A test e-mail is filled in for you: press <b>Continue</b>.</p></div>
+        <div class="seg" id="seg"><button data-w="desktop" aria-pressed="true">Desktop</button><button data-w="phone" aria-pressed="false">Phone</button></div>
+      </div>
+      <div class="frame">
+        <div class="chrome"><i></i><i></i><i></i><span>frontstreet.shed.vc</span><a href="../?demo" target="_blank" rel="noopener">Open full screen ↗</a></div>
+        <div class="stage" id="stage-m"><iframe src="../?demo" title="Member view demo" loading="lazy"></iframe></div>
+      </div>
+      <div class="hints">
+        <div class="hint"><b>Try this first</b>Press Continue, then look at February: the 11th and 18th are starred because all four can make them.</div>
+        <div class="hint"><b>Then this</b>Pick only February 12th and press Send. The form asks whether you’re sure, and flashes the starred dates.</div>
+        <div class="hint"><b>And this</b>Look at March: no date works for everyone, so it names the closest ones instead.</div>
+      </div>
+    </div>
+  </div></section>
+
+  <section id="admin"><div class="wrap">
+    <div class="eyebrow"><span class="num">03</span>The moderator view</div>
+    <h2>See who’s in, who’s close, <em>and who to write to.</em></h2>
+    <p class="body">The dashboard is private to the moderator, at its own address behind a sign-in. It turns the group’s answers into the next action: which date is nearest, who it needs, and the message to send them.</p>
+    <div class="feats">
+      <div class="feat"><span class="k">Overview</span><h4>Events</h4><p>Every month in one row of cards: booked, with details, or still scheduling, with its leading date. Booking a date here puts it on the members’ page.</p></div>
+      <div class="feat"><span class="k">Overview</span><h4>Response rate by month</h4><p>How many have answered each month, as a count and a percentage, with the dates that work for all of them.</p></div>
+      <div class="feat"><span class="k">Deciding</span><h4>Find a date</h4><p>Click any day to see who can make it, who would need to become available, what they offered instead, and their out-of-office note.</p></div>
+      <div class="feat"><span class="k">Deciding</span><h4>Draft and send</h4><p>For the chosen date, a message to exactly the people it needs is already written. Edit it, untick anyone, and send from the same screen.</p></div>
+      <div class="feat"><span class="k">Chasing</span><h4>Reminders that carry news</h4><p>One click reminds everyone who still owes dates. Each e-mail says how many have answered and which dates are working so far.</p></div>
+      <div class="feat"><span class="k">Chasing</span><h4>Opens and clicks</h4><p>Every e-mail sent is tracked: who opened it, who clicked through, and the overall open rate.</p></div>
+      <div class="feat"><span class="k">People</span><h4>Member metrics</h4><p>Who answers fast with no reminder, who is quick after one, and who needs follow-up, with how long each took to reply.</p></div>
+      <div class="feat"><span class="k">People</span><h4>Edit on their behalf</h4><p>Sitting beside a member? Open their calendar and update their availability for them. The change is logged as made by the moderator.</p></div>
+      <div class="feat"><span class="k">Sharing</span><h4>Read-only access for Hampton</h4><p>Add a viewer by e-mail. They see events and response rates only: no names, no addresses, no send buttons.</p></div>
+    </div>
+
+    <div class="try">
+      <div class="try-head">
+        <div class="grow"><h3>Try the dashboard</h3><p>Made-up members and numbers. Every button works, and nothing is saved or sent.</p></div>
+      </div>
+      <div class="frame">
+        <div class="chrome"><i></i><i></i><i></i><span>frontstreet.shed.vc/admin</span><a href="../admin/?demo" target="_blank" rel="noopener">Open full screen ↗</a></div>
+        <div class="stage"><iframe src="../admin/?demo" title="Moderator dashboard demo" loading="lazy" style="height:860px"></iframe></div>
+      </div>
+      <div class="hints">
+        <div class="hint"><b>Try this first</b>Scroll to “Find a date”. March has no date yet: click the 25th to see that it needs one person, and read the drafted message.</div>
+        <div class="hint"><b>Then this</b>Under Members, press “Remind everyone outstanding” to preview the exact e-mail before it would go out.</div>
+        <div class="hint"><b>And this</b>Press “Edit dates” beside any member to change their availability, or “Book a date” on a month card.</div>
+      </div>
+    </div>
+  </div></section>
+
+  <section id="how"><div class="wrap">
+    <div class="eyebrow"><span class="num">04</span>How it’s built</div>
+    <h2>Made in Claude, <em>wired straight into Gmail.</em></h2>
+    <p class="body">Luke built all of this by describing what he wanted to Claude, Anthropic’s AI, in plain English: no developer and no agency. It runs entirely on a Google account and a free web host, so there is nothing new to buy, log into or maintain.</p>
+    <div class="stack">
+      <div class="feat"><span class="k">Built with</span><h4>Claude</h4><p>Every screen and every feature was written by Claude from a conversation, then tested and published the same way.</p></div>
+      <div class="feat"><span class="k">E-mail</span><h4>Gmail</h4><p>Reminders and date requests go out from the moderator’s own Gmail address, so replies land in his inbox like any other e-mail.</p></div>
+      <div class="feat"><span class="k">Data</span><h4>Google Sheets</h4><p>The roster and every answer live in a private spreadsheet the moderator owns and can open at any time.</p></div>
+      <div class="feat"><span class="k">Calendar</span><h4>Google Calendar</h4><p>One-on-one coffees and drinks booked through the tool created calendar invites for both people automatically.</p></div>
+    </div>
+    <div class="mail">
+      <div>
+        <h3>What a member receives</h3>
+        <p class="body">The tool writes each e-mail from the live numbers, addresses it by first name, and lists only the months that person still owes. The moderator sees the exact text before it sends.</p>
+        <ul class="ticks">
+          <li>Sent from the moderator’s Gmail, not a no-reply robot</li>
+          <li>States how many have answered and which dates are working</li>
+          <li>Each link is personal, so opens and clicks are tracked</li>
+          <li>The moderator gets a summary once everyone has answered</li>
+          <li>Passwords are never stored in readable form; each person sets their own</li>
+        </ul>
+      </div>
+      <div class="letter">
+        <div class="hd"><b>Hampton | Front Street — your availability for April, May and June</b>From Luke · to Devon</div>
+        <p>Hi Devon,</p>
+        <p style="margin-top:10px">We’re getting the next five Front Street forum meetings on the calendar — February through June 2027 — and I still need your availability for April, May and June.</p>
+        <p style="margin-top:10px">Here is where the group stands:</p>
+        <ul>
+          <li>February — 4/6 folks have responded so far and the dates that work for all 4 so far are: Thu Feb 11.</li>
+          <li>March — 4/6 folks have responded so far. No single date works for all 4 yet; the closest are: Thu Mar 25 (3 of 4).</li>
+          <li>April — 3/6 folks have responded so far and the dates that work for all 3 so far are: Thu Apr 15.</li>
+        </ul>
+        <p><b>Please try to prioritize availability on one or more of these dates.</b></p>
+        <span class="go">Add my dates</span>
+        <p>Thanks,<br>Luke</p>
+      </div>
+    </div>
+  </div></section>
+
+  <section class="close" id="next"><div class="wrap">
+    <div class="eyebrow"><span class="num">05</span>What’s next</div>
+    <h2>It works for one group today. <em>It could work for all of them.</em></h2>
+    <p class="lede">If Hampton is interested, there are two ways to take this further.</p>
+    <div class="paths">
+      <div class="path"><span class="k">Option one</span><h3>Hampton takes it on</h3><p>I can share the Claude Project with Hampton, and your team could work on this tooling directly: the same conversation-driven way it was built.</p></div>
+      <div class="path"><span class="k">Option two</span><h3>I keep building</h3><p>Or, if you would like, I can just continue building out features that allow it to serve all of Hampton.</p></div>
+    </div>
+    <div class="cta"><a class="btn" href="mailto:luke@shed.vc?subject=Front%20Street%20scheduling%20tool">Write to Luke</a><a class="btn ghost" href="#members">Back to the demos</a></div>
+  </div></section>
+</main>
+
+<footer><div class="wrap">Built by Luke Vigeant, Hampton Toronto moderator, in Claude. An independent member project, not an official Hampton product. · <a href="mailto:luke@shed.vc">luke@shed.vc</a></div></footer>
+
+<script>
+// Desktop / phone toggle for the member demo.
+document.getElementById('seg').addEventListener('click', (e) => {
+  const b = e.target.closest('button'); if (!b) return;
+  document.querySelectorAll('#seg button').forEach((x) => x.setAttribute('aria-pressed', x === b));
+  document.getElementById('stage-m').classList.toggle('phone', b.dataset.w === 'phone');
+});
+// Highlight the section in view in the top bar.
+const links = [...document.querySelectorAll('nav a')];
+const io = new IntersectionObserver((es) => es.forEach((e) => {
+  if (e.isIntersecting) links.forEach((a) => a.classList.toggle('on', a.getAttribute('href') === '#' + e.target.id));
+}), { rootMargin: '-40% 0px -55% 0px' });
+document.querySelectorAll('section[id]').forEach((s) => io.observe(s));
+</script>
+</body>
+</html>

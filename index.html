@@ -400,7 +400,10 @@
    While empty, the page runs in preview mode using this browser's storage. */
 const LIVE_API = 'https://script.google.com/macros/s/AKfycbwV9V91FZ5FjLQWfGlN_g9e1rogSBnvHF1wanFIbTKwlrpcPMpDE8YalhkXk1w3D8Fa_g/exec';
 // On a local preview, never touch the real backend: use this browser's storage instead.
-const API_URL = /^(localhost|127\.0\.0\.1)$/.test(location.hostname) ? '' : LIVE_API;
+// ?demo (used by the /tour presentation) does the same on the live site, with a sample group.
+const DEMO = new URLSearchParams(location.search).has('demo');
+const API_URL = DEMO || /^(localhost|127\.0\.0\.1)$/.test(location.hostname) ? '' : LIVE_API;
+const STORE = DEMO ? 'hampton-tour' : 'hampton-demo';
 
 // Closed sections, preserved: flip to true to show them (and send their answers) again.
 const JANUARY_OPEN = false;  // the January poll — the meeting is booked
@@ -479,7 +482,7 @@ async function api(action, payload = {}) {
 
 function demo(action, p) {
   let db = {};
-  try { db = JSON.parse(localStorage.getItem('hampton-demo') || '{}'); } catch (e) {}
+  try { db = JSON.parse(localStorage.getItem(STORE) || '{}'); } catch (e) {}
   const pub = () => {
     const s = { slots: {}, counts: {}, events: BOOKED, answered: {} };
     LATER.forEach(([y, m]) => { const mk = `${y}-${String(m + 1).padStart(2, '0')}`; s.answered[mk] = Object.values(db).filter((r) => (r.later || []).some((d) => d.startsWith(mk))).length; });
@@ -497,7 +500,7 @@ function demo(action, p) {
     if (holder) return { ok: false, error: 'slot_taken', state: pub() };
     db[key] = Object.assign({ slot: 'none' }, db[key], p, { first: p.first }); // fields not sent are kept, as on the server
     delete db[key].email;
-    try { localStorage.setItem('hampton-demo', JSON.stringify(db)); } catch (e) {}
+    try { localStorage.setItem(STORE, JSON.stringify(db)); } catch (e) {}
     return { ok: true, state: pub(), me: db[key] };
   }
   return { ok: false, error: 'unknown' };
@@ -889,6 +892,18 @@ async function refresh() {
   try { const r = await api('state'); if (r.ok) { state = r.state; render(); } } catch (e) {}
 }
 if (!API_URL) $('demo-banner').hidden = false;
+if (DEMO) {
+  // A made-up group, reset on every load: February has dates everyone can do, March does not.
+  const g = (first, later) => ({ first, later, slot: 'none' });
+  try { localStorage.setItem(STORE, JSON.stringify({
+    'avery@example.com': g('Avery', ['2027-02-11', '2027-02-12', '2027-02-18', '2027-03-04', '2027-03-25', '2027-04-08', '2027-04-15', '2027-05-13']),
+    'blake@example.com': g('Blake', ['2027-02-11', '2027-02-18', '2027-02-19', '2027-03-25', '2027-03-26', '2027-04-15', '2027-05-13', '2027-05-20']),
+    'casey@example.com': g('Casey', ['2027-02-04', '2027-02-11', '2027-02-18', '2027-03-04', '2027-03-05', '2027-04-15']),
+    'devon@example.com': g('Devon', ['2027-02-11', '2027-02-18', '2027-02-25', '2027-03-02', '2027-03-25']),
+  })); } catch (e) {}
+  $('demo-banner').textContent = 'Demo — a made-up group. Nothing you do here is saved or sent.';
+  $('email').value = 'alex@example.com'; $('first').value = 'Alex';
+}
 $('step-jan').hidden = !JANUARY_OPEN;
 $('step-1on1').hidden = !ONE_ON_ONE;
 // Arrived from a reminder e-mail (?m=…): let the dashboard know the link was used.

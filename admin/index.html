@@ -140,7 +140,7 @@
 </head>
 <body>
 
-<div class="demo" id="demo-banner" hidden>Preview mode — sample people and numbers; nothing is saved and no e-mail is sent.</div>
+<div class="demo" id="demo-banner" hidden>Demo — made-up people and numbers. Nothing is saved and no e-mail is sent.</div>
 
 <header><div class="wrap top">
   <div class="brand">Hampton<span class="bar">|</span><i>Front Street</i></div>
@@ -236,10 +236,12 @@
 
 <script>
 const LIVE_API = 'https://script.google.com/macros/s/AKfycbwV9V91FZ5FjLQWfGlN_g9e1rogSBnvHF1wanFIbTKwlrpcPMpDE8YalhkXk1w3D8Fa_g/exec';
-const LOCAL = /^(localhost|127\.0\.0\.1)$/.test(location.hostname);
+// Sample data on a local preview, and with ?demo (used by the /tour presentation) on the live site.
+const DEMO = new URLSearchParams(location.search).has('demo');
+const LOCAL = DEMO || /^(localhost|127\.0\.0\.1)$/.test(location.hostname);
 const MONTHS = [['2026-12', 'December'], ['2027-01', 'January'], ['2027-02', 'February'], ['2027-03', 'March'], ['2027-04', 'April'], ['2027-05', 'May'], ['2027-06', 'June']];
 const OPEN = MONTHS.slice(2); // the months being scheduled
-const KEY = 'fs-dash-token';
+const KEY = LOCAL ? 'fs-dash-demo' : 'fs-dash-token'; // the demo never touches a real sign-in
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -254,6 +256,7 @@ const ERR = {
 
 let token = null, D = null;
 try { token = localStorage.getItem(KEY); } catch (e) {}
+if (DEMO) token = 'demo'; // the presentation opens straight into the dashboard
 
 async function api(action, payload = {}) {
   if (LOCAL) return mock(action, payload);
