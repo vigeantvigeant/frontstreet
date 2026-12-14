@@ -434,7 +434,7 @@ function renderFindDetail(v) {
   const others = (m) => m.later.filter((d) => d.startsWith(findMonth)).map((d) => day(d).replace(/^\S+ /, '')).join(', ');
   const ask = x.no.concat(v.silent);
   const long = day(x.key, true).replace(/, \d{4}$/, '');
-  const body = `Hi {first},\n\nI’m trying to land our ${name} Front Street forum meeting on ${long}. ` +
+  const body = `Hi {first},\n\nI’m trying to land our ${name} Front Street core group meeting on ${long}. ` +
     (x.yes.length ? `${x.yes.length} of the ${v.answered.length} who have answered can already make it, which makes it the closest we have to a day that works for everyone.` : 'It looks like the best candidate so far.') +
     `\n\nIs there any chance you could make that day work? If you can, please add it to your dates here:\n{link}\n\nIf it truly can’t work, just reply and let me know and I’ll keep looking.\n\nThanks,\nLuke`;
   $('find-detail').innerHTML = `<h3>${day(x.key, true)}</h3>
@@ -549,7 +549,7 @@ function bookFlow(k) {
     <div class="grid2">
       <label class="f"><span>Date</span><input type="date" id="b-date" min="${k}-01" max="${k}-${last}" value="${esc(e.date || '')}"></label>
       <label class="f"><span>Time</span><input type="text" id="b-time" maxlength="40" placeholder="10:15am – 1:15pm" value="${esc(e.time || '')}"></label>
-      <label class="f"><span>Title</span><input type="text" id="b-title" maxlength="80" value="${esc(e.title || name + ' forum meeting')}"></label>
+      <label class="f"><span>Title</span><input type="text" id="b-title" maxlength="80" value="${esc(e.title || name + ' core group meeting')}"></label>
       <label class="f"><span>Note</span><input type="text" id="b-note" maxlength="200" placeholder="Hosted by …" value="${esc(e.note || '')}"></label>
     </div>
     <label class="f"><span>Location</span><input type="text" id="b-loc" maxlength="200" value="${esc(e.location || '')}"></label>
@@ -597,7 +597,7 @@ const M = LOCAL ? (() => {
     ],
     events: [
       { month: '2026-12', title: 'Holiday dinner', date: '2026-12-22', time: '6:00pm', location: 'Buca Yorkville, 53 Scollard St, Toronto', note: 'Booked at Buca' },
-      { month: '2027-01', title: 'January forum meeting', date: '2027-01-21', time: '10:15am – 1:15pm', location: 'Floor 5, 10 Dundas St E, Toronto', note: 'Hosted by Ronen' },
+      { month: '2027-01', title: 'January core group meeting', date: '2027-01-21', time: '10:15am – 1:15pm', location: 'Floor 5, 10 Dundas St E, Toronto', note: 'Hosted by Ronen' },
     ],
     mails: [
       { to: 'devon@example.com', subject: 'Hampton | Front Street — your availability for April, May and June', sent: now - 30 * H, opened: now - 28 * H, opens: 2, clicked: now - 28 * H, reply: now - 5 * H },
@@ -643,7 +643,7 @@ function mock(action, p) {
       : s.allIn.length ? `${s.name} — ${s.responded}/${s.total} folks have responded so far and the dates that work for ${s.responded === 1 ? 'them' : 'all ' + s.responded} so far are: ${s.allIn.map((d) => day(d)).join(', ')}.`
       : `${s.name} — ${s.responded}/${s.total} folks have responded so far. No single date works for all ${s.responded} yet; the closest are: ${s.top.slice(0, 3).map((t) => `${day(t.date)} (${t.n} of ${s.responded})`).join(', ')}.`);
     return { ok: true, subject: 'Hampton | Front Street — your availability for ' + list,
-      text: [`Hi ${r.first || 'there'},`, '', `We’re getting the next five Front Street forum meetings on the calendar — February through June 2027 — and I still need your availability for ${list}.`, '', 'Here is where the group stands:', '']
+      text: [`Hi ${r.first || 'there'},`, '', `We’re getting the next five Front Street core group meetings on the calendar — February through June 2027 — and I still need your availability for ${list}.`, '', 'Here is where the group stands:', '']
         .concat(lines.map((l) => '• ' + l), ['', 'Please try to prioritize availability on one or more of these dates.', '', 'Add your dates (it takes about two minutes):', 'https://frontstreet.shed.vc/', '', 'Thanks,', 'Luke']).join('\n') };
   }
   if (action === 'remind') {

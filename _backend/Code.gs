@@ -56,7 +56,7 @@ const LOG_COLS = ['ts', 'email', 'by', 'months'];
 const USER_COLS = ['email', 'role', 'salt', 'hash', 'created', 'lastLogin'];
 const SEED_EVENTS = [
   ['2026-12', 'Holiday dinner', '2026-12-22', '6:00pm', 'Buca Yorkville, 53 Scollard St, Toronto', 'Booked at Buca'],
-  ['2027-01', 'January forum meeting', '2027-01-21', '10:15am – 1:15pm', 'Floor 5, 10 Dundas St E, Toronto', 'Hosted by Ronen'],
+  ['2027-01', 'January core group meeting', '2027-01-21', '10:15am – 1:15pm', 'Floor 5, 10 Dundas St E, Toronto', 'Hosted by Ronen'],
 ];
 
 function tab_(name, header, seed) {
@@ -348,7 +348,7 @@ function reminder_(email, rows, stats) {
       s.top.slice(0, 3).map((t) => pretty_(t.date) + ' (' + t.n + ' of ' + s.responded + ')').join(', ') + '.';
   });
   const hi = 'Hi ' + (row && row.first ? row.first.split(' ')[0] : 'there') + ',';
-  const ask = 'We’re getting the next five Front Street forum meetings on the calendar — February through June 2027 — and I still need your availability for ' + list(missing) + '.';
+  const ask = 'We’re getting the next five Front Street core group meetings on the calendar — February through June 2027 — and I still need your availability for ' + list(missing) + '.';
   const where = 'Here is where the group stands:';
   const please = 'Please try to prioritize availability on one or more of these dates.';
   const cta = 'Add your dates (it takes about two minutes):';
@@ -479,7 +479,7 @@ function bookEvent_(body) {
     if (!date) { if (prev) sh.deleteRow(prev.row); return { ok: true }; } // un-book
     const x = new Date(date + 'T12:00:00Z');
     if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || isNaN(x) || x.toISOString().slice(0, 10) !== date || date.slice(0, 7) !== month) return { ok: false, error: 'bad_input' };
-    const record = [month, clean(body.title, 80) || 'Forum meeting', date, clean(body.time, 40), clean(body.location, 200), clean(body.note, 200)];
+    const record = [month, clean(body.title, 80) || 'Core group meeting', date, clean(body.time, 40), clean(body.location, 200), clean(body.note, 200)];
     const row = prev ? prev.row : sh.getLastRow() + 1;
     sh.getRange(row, 1, 1, EVENT_COLS.length).setNumberFormat('@').setValues([record]);
     return { ok: true };
